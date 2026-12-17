@@ -1,5 +1,6 @@
 import { Plus, Search } from 'lucide-react';
 import { Button } from './Button';
+import { modKey, shortcut } from '../lib/platform';
 
 interface Props {
   onOpenPalette: () => void;
@@ -21,7 +22,7 @@ export function TopBar({ onOpenPalette, onNew }: Props) {
         <Search size={14} />
         <span className="flex-1">Buscar o ir a…</span>
         <span className="flex gap-1" aria-hidden>
-          <span className="keycap">⌘</span>
+          <span className="keycap">{modKey}</span>
           <span className="keycap">K</span>
         </span>
       </button>
@@ -31,7 +32,7 @@ export function TopBar({ onOpenPalette, onNew }: Props) {
       <Button variant="primary" size="sm" icon={<Plus size={13} />} onClick={onNew}>
         Nuevo
         <span className="ml-1 opacity-70 font-normal" aria-hidden>
-          ⌘N
+          {shortcut('N')}
         </span>
       </Button>
     </header>

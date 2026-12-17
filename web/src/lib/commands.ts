@@ -7,6 +7,7 @@
  * and stops it, so each press runs exactly once.
  */
 import { useEffect, useRef } from 'react';
+import { isMac } from './platform';
 
 export type Command =
   | 'go:resumen'
@@ -46,7 +47,8 @@ export function useCommands(run: (command: Command) => void, enabled: boolean): 
     if (!enabled) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
+      const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (!mod || event.altKey || event.shiftKey) return;
       const command = KEYS[event.key.toLowerCase()];
       if (!command || dialogOpen()) return;
       event.preventDefault();

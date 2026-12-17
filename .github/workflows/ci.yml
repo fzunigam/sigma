@@ -6,10 +6,12 @@ on:
     branches: [main]
 
 jobs:
-  # macOS is the only platform Sigma targets, and pywebview needs its native
-  # bindings, so there is no point testing anywhere else.
   test:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,6 +28,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+        working-directory: web
+      - run: npx tsc --noEmit
         working-directory: web
       - run: npm run build
         working-directory: web

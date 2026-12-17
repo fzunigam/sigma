@@ -4,6 +4,7 @@ import os
 import plistlib
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,7 @@ def test_running_from_source_cannot_update_itself():
 
 def test_the_bundle_is_found_from_the_running_executable(tmp_path, monkeypatch):
     bundle = fake_bundle(tmp_path / "Sigma.app")
+    monkeypatch.setattr(installer.sys, "platform", "darwin")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(bundle / "Contents" / "MacOS" / "Sigma"))
 
@@ -51,6 +53,7 @@ def test_an_executable_outside_a_bundle_is_refused(tmp_path, monkeypatch):
     loose = tmp_path / "algun" / "lugar" / "Sigma"
     loose.parent.mkdir(parents=True)
     loose.write_text("", encoding="utf-8")
+    monkeypatch.setattr(installer.sys, "platform", "darwin")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(loose))
 
@@ -58,6 +61,7 @@ def test_an_executable_outside_a_bundle_is_refused(tmp_path, monkeypatch):
         installer.installed_bundle()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_a_folder_that_needs_an_administrator_is_refused(tmp_path):
     """Sigma asks the user to drag it instead of asking for a password."""
     applications = tmp_path / "Applications"
@@ -113,6 +117,7 @@ def test_a_release_without_a_file_to_download_is_refused(installed, monkeypatch)
 def test_a_bundle_of_the_wrong_version_is_rejected(tmp_path, monkeypatch):
     """Defends against a release whose asset does not match its own tag."""
     bundle = fake_bundle(tmp_path / "Sigma.app", version="9.9.9")
+    monkeypatch.setattr(installer.sys, "platform", "darwin")
     monkeypatch.setattr(
         installer.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0)
     )
@@ -122,6 +127,7 @@ def test_a_bundle_of_the_wrong_version_is_rejected(tmp_path, monkeypatch):
 
 
 def test_an_unpacked_folder_without_an_app_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, "platform", "darwin")
     monkeypatch.setattr(
         installer.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0)
     )
@@ -201,6 +207,7 @@ def run_swap(tmp_path, target: Path, new: Path, extra_path: Path | None = None):
     )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="macOS bash swap script")
 def test_the_swap_replaces_the_app_and_opens_it(tmp_path):
     target = fake_bundle(tmp_path / "Applications" / "Sigma.app", marker="vieja")
     new = fake_bundle(tmp_path / "descarga" / "Sigma.app", version="1.2.0", marker="nueva")
@@ -213,6 +220,7 @@ def test_the_swap_replaces_the_app_and_opens_it(tmp_path):
     assert (tmp_path / "abierta.txt").read_text().strip() == str(target)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="macOS bash swap script")
 def test_a_failed_copy_puts_the_working_app_back(tmp_path):
     """Nobody is left without an application because a copy broke halfway."""
     target = fake_bundle(tmp_path / "Applications" / "Sigma.app", marker="vieja")
@@ -227,6 +235,7 @@ def test_a_failed_copy_puts_the_working_app_back(tmp_path):
     assert (tmp_path / "abierta.txt").read_text().strip() == str(target)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="macOS bash swap script")
 def test_the_swap_never_touches_an_app_that_is_still_running(tmp_path, monkeypatch):
     """The loop gives up instead of replacing a bundle in use."""
     target = fake_bundle(tmp_path / "Applications" / "Sigma.app", marker="vieja")
@@ -254,3 +263,76 @@ def test_the_swap_never_touches_an_app_that_is_still_running(tmp_path, monkeypat
 
     assert result.returncode == 1
     assert (target / "Contents" / "MacOS" / "Sigma").read_text() == "vieja"
+
+
+# --- Windows installer -----------------------------------------------------
+
+
+def fake_windows_install(path: Path, version: str = "2.1.0") -> Path:
+    internal = path / "_internal"
+    internal.mkdir(parents=True, exist_ok=True)
+    (path / "Sigma.exe").write_text("exe", encoding="utf-8")
+    (internal / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+    return path
+
+
+def test_windows_installed_bundle_is_the_folder_containing_sigma_exe(tmp_path, monkeypatch):
+    folder = fake_windows_install(tmp_path / "Sigma")
+    monkeypatch.setattr(installer.sys, "platform", "win32")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(folder / "Sigma.exe"))
+
+    assert installer.installed_bundle() == folder.resolve()
+
+
+def test_windows_version_is_read_from_internal_version_file(tmp_path):
+    folder = fake_windows_install(tmp_path / "Sigma", version="2.1.0")
+    assert installer.bundle_version(folder) == "2.1.0"
+
+
+def test_windows_unpack_extracts_zip_and_verifies_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, "platform", "win32")
+    archive = tmp_path / "Sigma-Windows-x64.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("Sigma/Sigma.exe", "binary")
+        zf.writestr("Sigma/_internal/VERSION", "2.1.0\n")
+
+    unpacked = installer._unpack(archive, tmp_path / "nueva")
+    assert (unpacked / "Sigma.exe").is_file()
+    installer._verify(unpacked, "2.1.0")
+
+    with pytest.raises(UpdateError, match="no es la versión 2.2.0"):
+        installer._verify(unpacked, "2.2.0")
+
+
+def test_windows_unpack_rejects_zip_slip(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, "platform", "win32")
+    archive = tmp_path / "bad.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("../escape.txt", "nope")
+
+    with pytest.raises(UpdateError, match="llegó dañado"):
+        installer._unpack(archive, tmp_path / "nueva")
+
+
+def test_windows_launch_swap_writes_powershell_script(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, "platform", "win32")
+    target = fake_windows_install(tmp_path / "Sigma", version="2.0.0")
+    new = fake_windows_install(tmp_path / "nueva" / "Sigma", version="2.1.0")
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    launched: list[tuple[tuple, dict]] = []
+
+    monkeypatch.setattr(
+        installer.subprocess, "Popen", lambda *args, **kwargs: launched.append((args, kwargs))
+    )
+
+    installer._launch_swap(new, target, staging)
+
+    assert (staging / "reemplazar.ps1").is_file()
+    cmd = launched[0][0][0]
+    env = launched[0][1]["env"]
+    assert cmd[0] == "powershell.exe"
+    assert env["SIGMA_TARGET"] == str(target)
+    assert env["SIGMA_NEW"] == str(new)
+    assert env["SIGMA_PID"] == str(os.getpid())

@@ -5,6 +5,15 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-17
+
+### Added
+- **Versión para Windows (64 bits).** Misma aplicación y misma base de datos `.db` que en macOS:
+  ventana nativa con WebView2 y barra de título adaptada al tema oscuro/claro, atajos con `Ctrl`,
+  diálogos nativos de archivo, «Mostrar en el Explorador», ajustes en `%APPDATA%\Sigma`,
+  actualización automática desde la app y publicación simultánea de `Sigma-AppleSilicon.app.zip` y
+  `Sigma-Windows-x64.zip` en cada release de GitHub.
+
 ## [2.0.0] - 2026-12-17
 
 ### Added

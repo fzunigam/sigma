@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import socket
 import sqlite3
+import sys
 import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -198,13 +199,41 @@ def read_lock(db_path: Path) -> str | None:
 
 def _process_alive(pid: str) -> bool:
     try:
-        os.kill(int(pid), 0)
-    except (ValueError, ProcessLookupError):
+        numeric_pid = int(pid)
+    except ValueError:
+        return False
+    if numeric_pid <= 0:
+        return False
+    if sys.platform == "win32":
+        return _process_alive_windows(numeric_pid)
+    try:
+        os.kill(numeric_pid, 0)
+    except ProcessLookupError:
         return False
     except PermissionError:
         # Running, just owned by somebody else.
         return True
     return True
+
+
+def _process_alive_windows(pid: int) -> bool:
+    import ctypes
+
+    process_query_limited_information = 0x1000
+    still_active = 259
+    error_access_denied = 5
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == error_access_denied
+    try:
+        exit_code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return False
+        return exit_code.value == still_active
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def acquire_lock(db_path: Path) -> None:

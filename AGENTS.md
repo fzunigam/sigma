@@ -1,7 +1,7 @@
 # Sigma
 
-Aplicación de escritorio para macOS que registra finanzas personales. Un solo usuario, un solo
-archivo de datos, sin servidor ni cuentas en la nube.
+Aplicación de escritorio para macOS y Windows que registra finanzas personales. Un solo usuario,
+un solo archivo de datos, sin servidor ni cuentas en la nube.
 
 **La regla que manda sobre todas las demás: si una función hace que la aplicación sea más difícil
 de usar, no va.** Sigma ya fue una herramienta que creció hasta volverse incómoda; la versión 1.0
@@ -13,11 +13,12 @@ existe para revertir eso.
 |---|---|
 | Datos | SQLite, montos en pesos enteros, un archivo `.db` que el usuario elige |
 | Backend | Python 3.12 + FastAPI, escuchando solo en `127.0.0.1` |
-| Ventana | pywebview (WKWebView) |
+| Ventana | pywebview (WKWebView en macOS, Edge WebView2 en Windows) |
 | Interfaz | Vite + React 18 + TypeScript estricto + Tailwind v4 + TanStack Query + cmdk |
-| Empaquetado | PyInstaller → `dist/Sigma.app` |
+| Empaquetado | PyInstaller (`Sigma.spec` único) → `dist/Sigma.app` (macOS) y `dist/Sigma/Sigma.exe` (Windows) |
 
-No hay CLI, no hay paquete en PyPI, no hay build de Windows ni de Linux.
+No hay CLI, no hay paquete en PyPI, no hay build de Linux. Ambas plataformas salen del mismo código
+y del mismo release en GitHub al empujar un solo tag `vX.Y.Z`.
 
 ## Estructura
 
@@ -98,8 +99,8 @@ elegida ni el tema — no hay que hacer nada especial para conservarlos.
 
 ## Fuera de alcance
 
-Multi-moneda, presupuestos, sincronización propia, otras plataformas y volver a
-publicar en PyPI. Si algo de esto parece necesario, discútelo antes de escribir código.
+Multi-moneda, presupuestos, sincronización propia, Linux/móvil y volver a publicar en PyPI. Si algo
+de esto parece necesario, discútelo antes de escribir código.
 
 ## Memoria
 

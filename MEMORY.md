@@ -92,3 +92,7 @@ entradas, reorganizar (agrupar, archivar lo viejo).
   atajos, foco/Escape en diálogos. Esquema v8 verificado con una copia de una base v1.x (saldos y
   conteos idénticos). Código muerto de 1.x retirado (`/pending`, `forget_database`). Al capturar con
   CDP: las expresiones de `Runtime.evaluate` deben devolver primitivos (no nodos DOM).
+- 2026-12-17 — **Soporte de Windows desde el mismo código y release:** se añade build nativo de
+  Windows (`Sigma-Windows-x64.zip`, `onedir` portátil con PyInstaller usando el mismo `Sigma.spec`
+  y actualización automática en sitio vía PowerShell). Un solo tag `vX.Y.Z` compila y publica
+  macOS y Windows en paralelo en GitHub Actions; CI corre en matriz `[macos-latest, windows-latest]`.

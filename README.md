@@ -1,6 +1,6 @@
 # Sigma
 
-Registro simple de finanzas personales para macOS.
+Registro simple de finanzas personales para macOS y Windows.
 
 Sigma es una aplicación de escritorio para anotar en qué se te va la plata, sin cuentas, sin
 suscripción y sin conexión a internet. Todos tus datos viven en un solo archivo que tú eliges: si
@@ -8,12 +8,20 @@ lo guardas en tu carpeta de Google Drive, queda respaldado solo.
 
 ## Instalación
 
-Necesitas un Mac con Apple Silicon (M1 o posterior).
+### macOS (Apple Silicon, M1 o posterior)
 
 1. Descarga `Sigma-AppleSilicon.app.zip` desde
    [Releases](https://github.com/fzunigam/sigma/releases).
 2. Descomprime con doble clic y arrastra **Sigma** a tu carpeta `Aplicaciones`.
 3. Ábrela. La primera vez macOS la bloquea; abajo está cómo pasar ese aviso.
+
+### Windows (10/11, 64 bits)
+
+1. Descarga `Sigma-Windows-x64.zip` desde
+   [Releases](https://github.com/fzunigam/sigma/releases).
+2. Descomprime el archivo en una carpeta tuya (por ejemplo `Documentos\Sigma` o el Escritorio).
+3. Abre **Sigma.exe**. Si aparece Windows Defender SmartScreen, pulsa **Más información** y luego
+   **Ejecutar de todas formas** (solo hace falta la primera vez).
 
 ### La primera vez macOS la bloquea
 
@@ -77,7 +85,7 @@ Después, crea tus cuentas en **Cuentas** y ya puedes registrar.
 
 ## Cómo se usa
 
-**Registrar** está siempre a mano: `+ Nuevo` o `⌘N`. Escribes el monto, una descripción y listo.
+**Registrar** está siempre a mano: `+ Nuevo` o `⌘N` (`Ctrl+N` en Windows). Escribes el monto, una descripción y listo.
 La cuenta, la fecha y el resto vienen con valores por defecto.
 
 **Resumen** es lo primero que ves: tu patrimonio, lo disponible, la deuda de tarjetas, cómo va el

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { shortcut } from '../lib/platform';
 import { PageHeader } from '../components/Card';
 import { EmptyState } from '../components/EmptyState';
 import { useBulkChange } from '../lib/bulkChange';
@@ -255,7 +256,7 @@ function emptyCopy(tab: TabId, search: string): { emptyTitle: string; emptyHint?
     default:
       return {
         emptyTitle: 'Sin movimientos en este período',
-        emptyHint: 'Cambia el período o los filtros, o registra uno con ⌘N.',
+        emptyHint: `Cambia el período o los filtros, o registra uno con ${shortcut('N')}.`,
       };
   }
 }

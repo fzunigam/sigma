@@ -112,3 +112,11 @@ def test_legacy_preferences_tolerate_a_missing_or_broken_file(tmp_path: Path, mo
     broken.write_text("[defaults\nesto no es toml")
     monkeypatch.setattr(settings, "LEGACY_CONFIG_PATH", broken)
     assert settings.legacy_preferences() == {}
+
+
+def test_settings_dir_uses_appdata_on_windows(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("SIGMA_SETTINGS_DIR", raising=False)
+    monkeypatch.setattr(settings.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+
+    assert settings.settings_dir() == tmp_path / "Roaming" / "Sigma"

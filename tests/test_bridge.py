@@ -92,3 +92,17 @@ def test_a_bad_period_answers_in_spanish_without_opening_the_dialog():
 
 def test_export_without_a_window_does_nothing():
     assert Bridge().export_movements("2026-12-01", "2026-12-31") == {"path": None}
+
+
+def test_reveal_uses_explorer_on_windows(tmp_path: Path, monkeypatch):
+    target = tmp_path / "finanzas.db"
+    target.write_text("", encoding="utf-8")
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr("sigma.bridge.sys.platform", "win32")
+    monkeypatch.setattr("subprocess.run", lambda args, **kwargs: calls.append(list(args)))
+
+    result = Bridge().reveal(str(target))
+
+    assert result == {"ok": True}
+    assert calls == [["explorer", "/select,", str(target.resolve())]]

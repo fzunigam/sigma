@@ -14,6 +14,7 @@ import {
 import { Logo } from './Logo';
 import { Money } from './Money';
 import { UpdateNotice } from './UpdateNotice';
+import { isMac, shortcut } from '../lib/platform';
 import type { Account, DatabaseStatus } from '../lib/types';
 
 export type View =
@@ -76,8 +77,8 @@ export function Sidebar({
     <aside
       data-sidebar
       className="w-60 shrink-0 flex flex-col border-r border-line bg-sidebar"
-      // Leaves room for the traffic-light buttons of the native window.
-      style={{ paddingTop: 'var(--titlebar-height, 28px)' }}
+      // Leaves room for the traffic-light buttons of the native macOS window.
+      style={{ paddingTop: isMac ? 'var(--titlebar-height, 28px)' : '12px' }}
     >
       <div className="px-4 pt-2 pb-4">
         <div className="flex items-center gap-2.5 px-2">
@@ -210,7 +211,7 @@ function NavButton({
       type="button"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
-      title={`${item.label} (⌘${item.key})`}
+      title={`${item.label} (${shortcut(item.key)})`}
       className={`group flex items-center gap-2.5 w-full h-8 px-2.5 rounded-[8px]
         active:scale-[0.98] text-body transition-all duration-150
         ${
@@ -230,7 +231,9 @@ function NavButton({
           {toReview}
         </span>
       ) : (
-        <kbd className="opacity-0 transition-opacity group-hover:opacity-100">⌘{item.key}</kbd>
+        <kbd className="opacity-0 transition-opacity group-hover:opacity-100">
+          {shortcut(item.key)}
+        </kbd>
       )}
     </button>
   );

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +32,13 @@ def settings_dir() -> Path:
     override = os.environ.get("SIGMA_SETTINGS_DIR")
     if override:
         return Path(override)
-    return Path.home() / "Library" / "Application Support" / "Sigma"
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+        return base / "Sigma"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Sigma"
+    return Path.home() / ".config" / "sigma"
 
 
 def settings_path() -> Path:

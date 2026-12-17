@@ -151,3 +151,18 @@ def test_a_successful_check_is_cached(monkeypatch):
     updates.check()
 
     assert len(calls) == 1
+
+
+def test_windows_picks_the_windows_release_asset(monkeypatch):
+    monkeypatch.setattr(updates.sys, "platform", "win32")
+    payload = {
+        "tag_name": "v2.1.0",
+        "assets": [
+            {"name": updates.MACOS_ASSET_NAME, "browser_download_url": "https://x/mac.zip"},
+            {"name": updates.WINDOWS_ASSET_NAME, "browser_download_url": "https://x/win.zip"},
+        ],
+    }
+    fake_github(monkeypatch, payload)
+
+    assert updates.asset_name() == updates.WINDOWS_ASSET_NAME
+    assert updates.latest_release()["download_url"] == "https://x/win.zip"

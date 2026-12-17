@@ -246,15 +246,10 @@ def test_a_stale_lock_is_cleaned_up_on_release(drive: Path):
 
 def _unused_pid() -> int:
     """A pid that is certainly not running."""
-    import os
-
     candidate = 99_999
-    while True:
-        try:
-            os.kill(candidate, 0)
-        except (ProcessLookupError, ValueError):
-            return candidate
+    while connection._process_alive(str(candidate)):
         candidate -= 1
+    return candidate
 
 
 def test_close_releases_the_lock(drive: Path):

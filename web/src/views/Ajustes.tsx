@@ -5,6 +5,7 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { api, ApiError } from '../lib/api';
 import * as bridge from '../lib/bridge';
+import { revealLabel } from '../lib/platform';
 import { backupLabel, fileSize, shortPath } from '../lib/format';
 import type { BackupFile, DatabaseStatus } from '../lib/types';
 import { CategoriasCard } from './Categorias';
@@ -94,7 +95,7 @@ export function Ajustes({ database, onDatabaseChanged, notify }: Props) {
               onClick={() => bridge.revealInFinder(database.path!)}
               className="text-xs text-accent hover:underline mt-2"
             >
-              Mostrar en Finder
+              {revealLabel}
             </button>
           )}
         </div>

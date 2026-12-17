@@ -1,6 +1,6 @@
-"""Native macOS file dialogs, exposed to the interface through pywebview.
+"""Native file dialogs and OS actions, exposed to the interface through pywebview.
 
-The web layer cannot open a real Finder dialog, and `<input type="file">` only
+The web layer cannot open a real file dialog, and `<input type="file">` only
 yields an upload — never a path the app can keep writing to. It is also
 unreliable inside WKWebView. So the dialogs are opened by pywebview and the
 chosen path is handed back to JavaScript as ``window.pywebview.api``.
@@ -11,6 +11,8 @@ Every method returns a plain dict so the frontend can treat a cancelled dialog
 
 from __future__ import annotations
 
+import os
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -99,14 +101,20 @@ class Bridge:
         """Open the downloads page in the default browser.
 
         Takes no URL on purpose: JavaScript inside the window must not be able
-        to hand `open` an arbitrary target. Following the link inside the
+        to hand the OS an arbitrary target. Following the link inside the
         window would replace the app with a web page and leave no way back.
         """
         import subprocess
+        import webbrowser
 
         from sigma.updates import RELEASES_PAGE
 
-        subprocess.run(["open", RELEASES_PAGE], check=False)
+        if sys.platform == "darwin":
+            subprocess.run(["open", RELEASES_PAGE], check=False)
+        elif sys.platform == "win32":
+            os.startfile(RELEASES_PAGE)  # type: ignore[attr-defined]
+        else:
+            webbrowser.open(RELEASES_PAGE)
         return {"ok": True}
 
     def quit(self) -> dict[str, bool]:
@@ -123,13 +131,16 @@ class Bridge:
         return {"ok": True}
 
     def reveal(self, path: str) -> dict[str, bool]:
-        """Show a file in Finder."""
+        """Show a file in Finder (macOS) or File Explorer (Windows)."""
         import subprocess
 
         target = Path(path).expanduser()
         if not target.exists():
             return {"ok": False}
-        subprocess.run(["open", "-R", str(target)], check=False)
+        if sys.platform == "win32":
+            subprocess.run(["explorer", "/select,", str(target.resolve())], check=False)
+        else:
+            subprocess.run(["open", "-R", str(target)], check=False)
         return {"ok": True}
 
     def set_appearance(self, theme: str) -> dict[str, bool]:
@@ -156,12 +167,28 @@ class Bridge:
 
 
 def _default_folder() -> Path:
-    """Google Drive's local folder if it exists, otherwise the home directory."""
-    candidates = [
-        Path.home() / "Library" / "CloudStorage",
-        Path.home() / "Google Drive",
-        Path.home() / "Documents",
-    ]
+    """A synced cloud folder if one exists, otherwise Documents or home."""
+    candidates: list[Path] = []
+    if sys.platform == "win32":
+        onedrive = os.environ.get("ONEDRIVE")
+        if onedrive:
+            candidates.append(Path(onedrive))
+        candidates.extend(
+            [
+                Path.home() / "OneDrive",
+                Path.home() / "Google Drive",
+                Path.home() / "Dropbox",
+                Path.home() / "Documents",
+            ]
+        )
+    else:
+        candidates.extend(
+            [
+                Path.home() / "Library" / "CloudStorage",
+                Path.home() / "Google Drive",
+                Path.home() / "Documents",
+            ]
+        )
     for candidate in candidates:
         if candidate.is_dir():
             return candidate

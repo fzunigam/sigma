@@ -15,6 +15,7 @@ Everything here is cosmetic: a failure leaves a plain, working window.
 from __future__ import annotations
 
 import json
+import sys
 from typing import Any
 
 # Labels for pywebview's built-in menus.
@@ -73,7 +74,17 @@ SIDEBAR_MATERIAL = 7  # NSVisualEffectMaterialSidebar
 
 
 def setup(window: Any) -> None:
-    """Hook vibrancy and the menu bar into the window's lifecycle."""
+    """Hook native chrome adjustments into the window's lifecycle."""
+    if sys.platform == "win32":
+        from sigma import settings
+
+        def on_shown() -> None:
+            theme = settings.load_settings().get("theme", "dark")
+            _set_windows_titlebar(window, theme)
+
+        window.events.shown += on_shown
+        return
+
     try:
         from PyObjCTools import AppHelper
     except ImportError:
@@ -89,6 +100,10 @@ def setup(window: Any) -> None:
 
 def set_appearance(window: Any, theme: str) -> None:
     """Match the native chrome to the in-app theme."""
+    if sys.platform == "win32":
+        _set_windows_titlebar(window, theme)
+        return
+
     try:
         import AppKit
         from PyObjCTools import AppHelper
@@ -103,6 +118,31 @@ def set_appearance(window: Any, theme: str) -> None:
             native.setAppearance_(AppKit.NSAppearance.appearanceNamed_(name))
 
     AppHelper.callAfter(apply)
+
+
+def _set_windows_titlebar(window: Any, theme: str) -> None:
+    """Switch the Windows 10/11 title bar between dark and light mode."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        native = getattr(window, "native", None)
+        if native is None:
+            return
+        handle = getattr(native, "Handle", None)
+        if handle is None:
+            return
+        hwnd = int(handle.ToInt64()) if hasattr(handle, "ToInt64") else int(handle.ToInt32())
+        value = ctypes.c_int(1 if theme == "dark" else 0)
+        dwm_set = ctypes.windll.dwmapi.DwmSetWindowAttribute
+        dwm_set.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        # 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 2004+ / Win11), 19 = older Win10 builds.
+        for attr in (20, 19):
+            if dwm_set(hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+                break
+    except Exception:
+        # Cosmetic only; never break the window if DWM rejects the attribute.
+        pass
 
 
 def _add_vibrancy(window: Any) -> None:

@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,70 @@ fi
 open "$SIGMA_TARGET"
 """
 
+# Windows equivalent: waits for the running process to exit, moves the old
+# folder aside (retrying briefly for antivirus/handle release), copies the new
+# folder in (works across drives), rolls back on failure, and reopens Sigma.exe.
+WINDOWS_SWAP_SCRIPT = r"""# Written by sigma/installer.py. Lives in a temp folder with
+# the downloaded build and the one being replaced.
+$ErrorActionPreference = 'Stop'
+
+$targetPid = [int]$env:SIGMA_PID
+$newDir = $env:SIGMA_NEW
+$targetDir = $env:SIGMA_TARGET
+$prevDir = $env:SIGMA_PREVIOUS
+
+$exited = $false
+for ($i = 0; $i -lt 200; $i++) {
+    if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {
+        $exited = $true
+        break
+    }
+    Start-Sleep -Milliseconds 100
+}
+if (-not $exited) {
+    exit 1
+}
+
+Start-Sleep -Milliseconds 300
+
+if (Test-Path -LiteralPath $prevDir) {
+    Remove-Item -LiteralPath $prevDir -Recurse -Force
+}
+
+$moved = $false
+for ($i = 0; $i -lt 20; $i++) {
+    try {
+        Move-Item -LiteralPath $targetDir -Destination $prevDir -Force
+        $moved = $true
+        break
+    } catch {
+        Start-Sleep -Milliseconds 250
+    }
+}
+if (-not $moved) {
+    exit 1
+}
+
+try {
+    Copy-Item -LiteralPath $newDir -Destination $targetDir -Recurse -Force
+} catch {
+    if (Test-Path -LiteralPath $targetDir) {
+        Remove-Item -LiteralPath $targetDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Move-Item -LiteralPath $prevDir -Destination $targetDir -Force
+    Start-Process -FilePath (Join-Path $targetDir 'Sigma.exe')
+    exit 1
+}
+
+Start-Process -FilePath (Join-Path $targetDir 'Sigma.exe')
+"""
+
+
+def _manual_hint() -> str:
+    if sys.platform == "win32":
+        return "Descárgala desde GitHub y reemplaza la carpeta de Sigma manualmente."
+    return "Descárgala desde GitHub y arrástrala a tu carpeta Aplicaciones."
+
 
 def install() -> dict[str, Any]:
     """Download the newest release and hand the swap to a detached script.
@@ -86,15 +151,14 @@ def install() -> dict[str, Any]:
         raise UpdateError("Sigma ya está en la última versión.")
     if not release["download_url"]:
         raise UpdateError(
-            f"La versión {version} no trae un archivo para descargar. "
-            "Descárgala desde GitHub y arrástrala a tu carpeta Aplicaciones."
+            f"La versión {version} no trae un archivo para descargar. {_manual_hint()}"
         )
 
     require_writable(target)
 
     staging = Path(tempfile.mkdtemp(prefix="sigma-update-"))
     try:
-        archive = _download(release["download_url"], staging / updates.ASSET_NAME)
+        archive = _download(release["download_url"], staging / updates.asset_name())
         bundle = _unpack(archive, staging / "nueva")
         _verify(bundle, version)
     except Exception:
@@ -106,35 +170,58 @@ def install() -> dict[str, Any]:
 
 
 def installed_bundle() -> Path:
-    """The ``.app`` this process is running from."""
+    """The ``.app`` (macOS) or application folder (Windows) this process runs from."""
     if not getattr(sys, "frozen", False):
         raise UpdateError(
             "Esta copia de Sigma se está ejecutando desde el código fuente, "
             "así que no puede actualizarse sola."
         )
 
+    executable = Path(sys.executable).resolve()
+    if sys.platform == "win32":
+        folder = executable.parent
+        if not (folder / "Sigma.exe").is_file():
+            raise UpdateError(f"No se encontró la aplicación instalada. {_manual_hint()}")
+        return folder
+
     # …/Sigma.app/Contents/MacOS/Sigma → …/Sigma.app
-    bundle = Path(sys.executable).resolve().parents[2]
+    bundle = executable.parents[2]
     if bundle.suffix != ".app":
-        raise UpdateError(
-            "No se encontró la aplicación instalada. Descarga la versión nueva "
-            "desde GitHub y arrástrala a tu carpeta Aplicaciones."
-        )
+        raise UpdateError(f"No se encontró la aplicación instalada. {_manual_hint()}")
     return bundle
 
 
 def require_writable(bundle: Path) -> None:
-    """Refuse early if the swap would need an administrator password.
+    """Refuse early if the swap would need administrator privileges.
 
-    An app dragged into ``/Applications`` by its owner is writable; one put
-    there with ``sudo`` belongs to root. Asking for the password is a whole
-    privileged path this app has no other use for, so it says so instead.
+    An app installed in a user-writable folder can be replaced in place; one
+    installed in a protected system folder (root-owned ``/Applications`` or
+    ``Program Files``) needs elevation, so Sigma asks the user to replace it
+    manually instead.
     """
+    if sys.platform == "win32":
+        if not _dir_writable(bundle.parent) or not _dir_writable(bundle):
+            raise UpdateError(
+                f"Sigma no tiene permiso para reemplazarse en {bundle.parent}. {_manual_hint()}"
+            )
+        return
+
     if not os.access(bundle, os.W_OK) or not os.access(bundle.parent, os.W_OK):
         raise UpdateError(
             f"Sigma no tiene permiso para reemplazarse en {bundle.parent}. "
             "Descarga la versión nueva desde GitHub y arrástrala tú a esa carpeta."
         )
+
+
+def _dir_writable(folder: Path) -> bool:
+    """Test real write permission on a directory (reliable on NTFS)."""
+    probe = folder / f".sigma-write-check-{os.getpid()}"
+    try:
+        probe.write_text("", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
 
 
 def _download(url: str, destination: Path) -> Path:
@@ -152,7 +239,11 @@ def _download(url: str, destination: Path) -> Path:
 
 
 def _unpack(archive: Path, destination: Path) -> Path:
-    """Expand with ``ditto``: plain unzip flattens the symlinks in a bundle."""
+    """Expand the downloaded release archive into ``destination``."""
+    if sys.platform == "win32":
+        return _unpack_windows(archive, destination)
+
+    # macOS uses ``ditto``: plain unzip flattens the symlinks in a bundle.
     result = subprocess.run(
         ["ditto", "-x", "-k", str(archive), str(destination)],
         capture_output=True,
@@ -166,35 +257,77 @@ def _unpack(archive: Path, destination: Path) -> Path:
     return bundles[0]
 
 
-def _verify(bundle: Path, expected_version: str) -> None:
-    """Check the bundle before it is allowed anywhere near ``/Applications``."""
-    signature = subprocess.run(
-        ["codesign", "--verify", "--deep", "--strict", str(bundle)],
-        capture_output=True,
-        check=False,
-    )
-    if signature.returncode != 0:
+def _unpack_windows(archive: Path, destination: Path) -> Path:
+    """Extract a Windows release zip safely and locate the folder containing ``Sigma.exe``."""
+    destination.mkdir(parents=True, exist_ok=True)
+    root = destination.resolve()
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            for member in zf.infolist():
+                target = (root / member.filename).resolve()
+                if not target.is_relative_to(root):
+                    raise UpdateError(
+                        "El archivo descargado llegó dañado. Inténtalo de nuevo en un momento."
+                    )
+            zf.extractall(root)
+    except UpdateError:
+        raise
+    except Exception as exc:
         raise UpdateError(
-            "El archivo descargado llegó dañado: macOS no lo abriría. "
-            "Inténtalo de nuevo en un momento."
+            "El archivo descargado llegó dañado. Inténtalo de nuevo en un momento."
+        ) from exc
+
+    exes = sorted(root.rglob("Sigma.exe"))
+    if not exes:
+        raise UpdateError(
+            "El archivo descargado llegó dañado. Inténtalo de nuevo en un momento."
+        )
+    return exes[0].parent
+
+
+def _verify(bundle: Path, expected_version: str) -> None:
+    """Check the downloaded build before it is allowed to replace the installed one."""
+    if sys.platform != "win32":
+        signature = subprocess.run(
+            ["codesign", "--verify", "--deep", "--strict", str(bundle)],
+            capture_output=True,
+            check=False,
+        )
+        if signature.returncode != 0:
+            raise UpdateError(
+                "El archivo descargado llegó dañado: macOS no lo abriría. "
+                "Inténtalo de nuevo en un momento."
+            )
+    elif not (bundle / "Sigma.exe").is_file():
+        raise UpdateError(
+            "El archivo descargado llegó dañado. Inténtalo de nuevo en un momento."
         )
 
     found = bundle_version(bundle)
     if found != expected_version:
         raise UpdateError(
-            f"El archivo descargado no es la versión {expected_version}. "
-            "Descárgala desde GitHub y arrástrala a tu carpeta Aplicaciones."
+            f"El archivo descargado no es la versión {expected_version}. {_manual_hint()}"
         )
 
 
 def bundle_version(bundle: Path) -> str | None:
-    """``CFBundleShortVersionString`` of an app bundle, if it can be read."""
+    """Version of an app bundle (macOS ``Info.plist``) or Windows folder (``VERSION``)."""
     plist = bundle / "Contents" / "Info.plist"
-    try:
-        with plist.open("rb") as file:
-            return plistlib.load(file).get("CFBundleShortVersionString")
-    except Exception:
-        return None
+    if plist.is_file():
+        try:
+            with plist.open("rb") as file:
+                return plistlib.load(file).get("CFBundleShortVersionString")
+        except Exception:
+            return None
+
+    for candidate in (bundle / "VERSION", bundle / "_internal" / "VERSION"):
+        if candidate.is_file():
+            try:
+                text = candidate.read_text(encoding="utf-8").strip()
+                return text or None
+            except OSError:
+                return None
+    return None
 
 
 def _launch_swap(new_bundle: Path, target: Path, staging: Path) -> None:
@@ -203,6 +336,10 @@ def _launch_swap(new_bundle: Path, target: Path, staging: Path) -> None:
     The paths travel in the environment rather than inside the script text, so
     there is nothing to quote and nothing to get wrong.
     """
+    if sys.platform == "win32":
+        _launch_swap_windows(new_bundle, target, staging)
+        return
+
     script = staging / "reemplazar.sh"
     script.write_text(SWAP_SCRIPT, encoding="utf-8")
     script.chmod(0o755)
@@ -225,4 +362,43 @@ def _launch_swap(new_bundle: Path, target: Path, staging: Path) -> None:
         stderr=subprocess.STDOUT,
         # Its own session, so closing the window does not take it down with us.
         start_new_session=True,
+    )
+
+
+def _launch_swap_windows(new_bundle: Path, target: Path, staging: Path) -> None:
+    script = staging / "reemplazar.ps1"
+    script.write_text(WINDOWS_SWAP_SCRIPT, encoding="utf-8")
+
+    environment = dict(os.environ)
+    environment.update(
+        {
+            "SIGMA_PID": str(os.getpid()),
+            "SIGMA_NEW": str(new_bundle),
+            "SIGMA_TARGET": str(target),
+            "SIGMA_PREVIOUS": str(staging / "anterior"),
+        }
+    )
+
+    flags = (
+        getattr(subprocess, "DETACHED_PROCESS", 0)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    )
+    log = (staging / "reemplazar.log").open("w", encoding="utf-8")
+    subprocess.Popen(  # noqa: S603 — fixed script, paths passed as environment
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-File",
+            str(script),
+        ],
+        env=environment,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        creationflags=flags,
     )

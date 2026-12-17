@@ -13,10 +13,10 @@
 --------------------------------------------------------------------------- */
 
 @theme {
-  --font-sans: ui-sans-serif, -apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --font-sans: ui-sans-serif, -apple-system, 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', sans-serif;
   /* Same system face; at display sizes WebKit switches to SF Pro Display. */
-  --font-display: -apple-system, 'SF Pro Display', ui-sans-serif, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', monospace;
+  --font-display: -apple-system, 'SF Pro Display', 'Segoe UI', ui-sans-serif, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Consolas', 'JetBrains Mono', monospace;
 
   --text-label: 11px;
   --text-label--line-height: 1.45;

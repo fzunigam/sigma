@@ -1,12 +1,13 @@
 import { Money } from '../components/Money';
+import { shortcut } from '../lib/platform';
 import type { Activity } from '../lib/types';
 
 const HINTS: [string, string][] = [
   ['J K', 'moverse'],
   ['Espacio', 'seleccionar'],
   ['↵', 'confirmar'],
-  ['⌘K', 'buscar o ir a'],
-  ['⌘N', 'nuevo'],
+  [shortcut('K'), 'buscar o ir a'],
+  [shortcut('N'), 'nuevo'],
 ];
 
 /** Shortcuts on the left; on the right, the live totals of whatever is on screen. */

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import ssl
+import sys
 import time
 import urllib.request
 from typing import Any
@@ -29,8 +30,17 @@ from sigma.db.errors import SigmaError
 LATEST_RELEASE_API = "https://api.github.com/repos/fzunigam/sigma/releases/latest"
 RELEASES_PAGE = "https://github.com/fzunigam/sigma/releases/latest"
 
-# The one asset a release publishes. Anything else attached to it is not the app.
-ASSET_NAME = "Sigma-AppleSilicon.app.zip"
+MACOS_ASSET_NAME = "Sigma-AppleSilicon.app.zip"
+WINDOWS_ASSET_NAME = "Sigma-Windows-x64.zip"
+
+
+def asset_name() -> str:
+    """The release asset published for the current operating system."""
+    return WINDOWS_ASSET_NAME if sys.platform == "win32" else MACOS_ASSET_NAME
+
+
+# Kept for callers/tests that read the constant directly.
+ASSET_NAME = asset_name()
 
 TIMEOUT_SECONDS = 4
 CACHE_SECONDS = 6 * 60 * 60
@@ -120,8 +130,9 @@ def _fetch_latest_release() -> dict[str, Any] | None:
 def _asset_url(assets: Any) -> str | None:
     if not isinstance(assets, list):
         return None
+    expected = asset_name()
     for asset in assets:
-        if isinstance(asset, dict) and asset.get("name") == ASSET_NAME:
+        if isinstance(asset, dict) and asset.get("name") == expected:
             url = asset.get("browser_download_url")
             return url if isinstance(url, str) else None
     return None

@@ -1,6 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react';
 import { Card, SectionHeader } from '../components/Card';
 import { ActivityList } from '../components/ActivityList';
+import { shortcut } from '../lib/platform';
 import { shortDate, todayIso } from '../lib/format';
 import type { Account, Activity, Summary } from '../lib/types';
 
@@ -139,7 +140,7 @@ export function UltimosMovimientos({
         items={items.slice(0, 6)}
         onEdit={onEdit}
         emptyTitle="Todavía no hay movimientos"
-        emptyHint="Registra el primero con + Nuevo (⌘N)."
+        emptyHint={`Registra el primero con + Nuevo (${shortcut('N')}).`}
       />
     </Card>
   );

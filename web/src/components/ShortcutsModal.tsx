@@ -1,26 +1,27 @@
 import { Modal } from './Modal';
+import { modKey, shortcut } from '../lib/platform';
 
 const GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = [
   {
     title: 'Moverte por Sigma',
     items: [
-      { keys: ['⌘', '1'], label: 'Resumen' },
-      { keys: ['⌘', '2'], label: 'Movimientos' },
-      { keys: ['⌘', '3'], label: 'Cuentas' },
-      { keys: ['⌘', '4'], label: 'Reportes' },
-      { keys: ['⌘', '5'], label: 'Importar' },
-      { keys: ['⌘', '6'], label: 'Reglas' },
-      { keys: ['⌘', '7'], label: 'Recurrentes' },
-      { keys: ['⌘', ','], label: 'Ajustes' },
+      { keys: [modKey, '1'], label: 'Resumen' },
+      { keys: [modKey, '2'], label: 'Movimientos' },
+      { keys: [modKey, '3'], label: 'Cuentas' },
+      { keys: [modKey, '4'], label: 'Reportes' },
+      { keys: [modKey, '5'], label: 'Importar' },
+      { keys: [modKey, '6'], label: 'Reglas' },
+      { keys: [modKey, '7'], label: 'Recurrentes' },
+      { keys: [modKey, ','], label: 'Ajustes' },
     ],
   },
   {
     title: 'Registrar y buscar',
     items: [
-      { keys: ['⌘', 'N'], label: 'Nuevo movimiento' },
-      { keys: ['⌘', 'I'], label: 'Importar una cartola' },
-      { keys: ['⌘', 'K'], label: 'Buscar o ir a cualquier parte' },
-      { keys: ['⌘', 'F'], label: 'Buscar en los movimientos' },
+      { keys: [modKey, 'N'], label: 'Nuevo movimiento' },
+      { keys: [modKey, 'I'], label: 'Importar una cartola' },
+      { keys: [modKey, 'K'], label: 'Buscar o ir a cualquier parte' },
+      { keys: [modKey, 'F'], label: 'Buscar en los movimientos' },
     ],
   },
   {
@@ -35,7 +36,7 @@ const GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = 
   },
   {
     title: 'Ayuda',
-    items: [{ keys: ['?'], label: 'Mostrar esta lista (o ⌘ /)' }],
+    items: [{ keys: ['?'], label: `Mostrar esta lista (o ${shortcut('/')})` }],
   },
 ];
 

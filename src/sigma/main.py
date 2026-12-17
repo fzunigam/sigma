@@ -7,6 +7,7 @@ listening outside this machine.
 
 from __future__ import annotations
 
+import os
 import socket
 import sys
 import threading
@@ -28,16 +29,38 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
+def _ensure_stdio() -> None:
+    """Provide dummy streams when packaged without a console on Windows.
+
+    PyInstaller with ``console=False`` leaves ``sys.stdout`` and ``sys.stderr``
+    as ``None`` on Windows, which crashes ``print()`` and libraries that inspect
+    the streams.
+    """
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+
+
 def serve(port: int) -> None:
     import uvicorn
 
     from sigma.api import app
 
-    uvicorn.run(app, host=HOST, port=port, log_level="warning", access_log=False)
+    uvicorn.run(
+        app,
+        host=HOST,
+        port=port,
+        log_level="warning",
+        log_config=None,
+        access_log=False,
+    )
 
 
 def set_dock_icon() -> None:
-    """Use the bundled logo in the Dock when running from source."""
+    """Use the bundled logo in the Dock when running from source on macOS."""
+    if sys.platform != "darwin":
+        return
     icon = Path(__file__).parent / "web" / "static" / "logo.png"
     if not icon.exists():
         return
@@ -58,6 +81,8 @@ def blend_titlebar(window) -> None:
     The sidebar already leaves room for the buttons, so the window reads as one
     surface instead of a grey strip on top of the app.
     """
+    if sys.platform != "darwin":
+        return
     try:
         import AppKit
         from PyObjCTools import AppHelper
@@ -106,12 +131,13 @@ def blend_titlebar(window) -> None:
 
 
 def main() -> int:
+    _ensure_stdio()
     try:
         import webview
     except ImportError:
         print(
             "Falta pywebview. Instala las dependencias con:\n"
-            '  python3.12 -m pip install -e ".[dev]"',
+            '  python -m pip install -e ".[dev]"',
             file=sys.stderr,
         )
         return 1
@@ -146,5 +172,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    _ensure_stdio()
     print(f"Sigma {__version__}")
     raise SystemExit(main())

@@ -1,7 +1,7 @@
 name: Release
 
-# Publishes a release with dist/Sigma.app attached as a zip. Triggered by
-# pushing a version tag: git tag v1.0.0 && git push origin v1.0.0
+# Publishes a release with both macOS and Windows builds attached. Triggered by
+# pushing a single version tag: git tag v2.1.0 && git push origin v2.1.0
 on:
   push:
     tags: ["v*"]
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-macos:
     # Pinned instead of macos-latest, because the runner's architecture decides
     # the app's: PyInstaller bundles a thin binary for whatever it builds on.
     # These runners are Apple Silicon, and GitHub no longer offers Intel ones,
@@ -55,42 +55,100 @@ jobs:
           ditto -x -k Sigma-AppleSilicon.app.zip roundtrip/
           codesign --verify --deep --strict roundtrip/Sigma.app
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-build
+          path: Sigma-AppleSilicon.app.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+
+      - name: Construir Sigma para Windows
+        shell: pwsh
+        run: ./scripts/build_windows_app.ps1
+
+      - name: Empaquetar y verificar el zip
+        shell: pwsh
+        run: |
+          $expected = "${{ github.ref_name }}".TrimStart('v', 'V')
+          $versionFile = "dist/Sigma/_internal/VERSION"
+          if (-not (Test-Path $versionFile)) { throw "Falta $versionFile" }
+          $actual = (Get-Content $versionFile -Raw).Trim()
+          if ($actual -ne $expected) {
+            throw "Versión en el build ($actual) no coincide con el tag ($expected)"
+          }
+
+          Compress-Archive -Path dist/Sigma -DestinationPath Sigma-Windows-x64.zip -Force
+          Expand-Archive -Path Sigma-Windows-x64.zip -DestinationPath roundtrip -Force
+          if (-not (Test-Path "roundtrip/Sigma/Sigma.exe")) {
+            throw "El zip no contiene Sigma/Sigma.exe"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: Sigma-Windows-x64.zip
+
+  publish:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-build"
+          merge-multiple: true
+
       # A file, not --notes: the text has backticks, quotes and a fenced code
       # block, and quoting all of that inline is how it ends up mangled.
       - name: Escribir las notas
         run: |
           cat > notes.md <<'NOTES'
-          Descarga `Sigma-AppleSilicon.app.zip`, descomprímelo y arrastra **Sigma** a tu carpeta `Aplicaciones`.
+          ## Descargar
 
-          Necesitas un Mac con Apple Silicon (M1 o posterior).
+          - **macOS (Apple Silicon, M1 o posterior):** descarga `Sigma-AppleSilicon.app.zip`, descomprímelo y arrastra **Sigma** a tu carpeta `Aplicaciones`.
+          - **Windows (10/11, 64 bits):** descarga `Sigma-Windows-x64.zip`, descomprímelo en una carpeta tuya (por ejemplo `Documentos\Sigma` o el Escritorio) y abre **Sigma.exe**.
 
           ## Si ya tenías Sigma
 
-          No hace falta descargar nada: abre Sigma y en la barra lateral, abajo, aparece **"Versión nueva disponible"**. Haz clic, confirma, y la aplicación se actualiza y se vuelve a abrir sola.
+          No hace falta descargar nada: abre Sigma y en la barra lateral, abajo, aparece **"Versión nueva disponible"**. Haz clic, confirma, y la aplicación se actualiza y se vuelve a abrir sola (tanto en macOS como en Windows).
 
-          Si prefieres hacerlo a mano, cierra la aplicación, arrastra la nueva a `Aplicaciones` y acepta reemplazar la anterior. En ese caso macOS puede volver a pedirte el paso de **Abrir de todos modos** que está más abajo.
+          Si prefieres hacerlo a mano, cierra la aplicación y reemplaza la copia anterior por la nueva. En los dos casos tus datos no se tocan: la base de datos vive donde tú la pusiste y los ajustes están fuera de la aplicación. Si el formato del archivo cambió, Sigma hace un respaldo y lo actualiza solo al abrirlo.
 
-          En los dos casos tus datos no se tocan: la base de datos vive donde tú la pusiste y los ajustes están fuera de la aplicación. Si el formato del archivo cambió, Sigma hace un respaldo y lo actualiza solo al abrirlo.
+          ## La primera vez el sistema puede bloquearla
 
-          ## La primera vez macOS la bloquea
+          Sigma no está firmada con un certificado comercial, así que el sistema avisa que no puede comprobar quién la hizo.
 
-          Sigma no está firmada con una cuenta de desarrollador de Apple, así que el sistema avisa que no puede comprobar quién la hizo. Para abrirla igual:
-
+          **En macOS:**
           1. Haz doble clic en **Sigma** y cierra el aviso que aparece.
           2. Abre el menú Apple → **Ajustes del Sistema** → **Privacidad y seguridad**.
           3. Baja hasta el mensaje sobre Sigma y pulsa **Abrir de todos modos**.
 
-          Solo hace falta una vez. Desde entonces se abre con doble clic como cualquier otra aplicación.
-
-          El atajo antiguo de clic derecho → *Abrir* ya no sirve: Apple lo quitó en macOS Sequoia.
-
-          ## Si dice que la app "está dañada"
-
-          Se perdió algo al descomprimir, casi siempre porque el archivo pasó por otra herramienta o se reenvió por mensajería. Descárgalo de nuevo desde esta página y descomprímelo con doble clic en Finder. Si aun así insiste, quita la marca de cuarentena desde la Terminal:
+          Si macOS dice que la app "está dañada", descárgala de nuevo desde esta página y descomprímela con doble clic en Finder, o quita la cuarentena desde la Terminal:
 
           ```
           xattr -dr com.apple.quarantine /Applications/Sigma.app
           ```
+
+          **En Windows:**
+          1. Haz doble clic en **Sigma.exe**. Si aparece Windows Defender SmartScreen, pulsa **Más información**.
+          2. Pulsa **Ejecutar de todas formas**.
+
+          Solo hace falta una vez. Desde entonces se abre con doble clic como cualquier otra aplicación.
           NOTES
           echo "" >> notes.md
           echo "Los cambios de esta versión están en el [CHANGELOG](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)." >> notes.md
@@ -99,6 +157,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" Sigma-AppleSilicon.app.zip \
+          gh release create "${{ github.ref_name }}" \
+            Sigma-AppleSilicon.app.zip \
+            Sigma-Windows-x64.zip \
             --title "Sigma ${{ github.ref_name }}" \
             --notes-file notes.md
