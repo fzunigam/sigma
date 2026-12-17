@@ -15,7 +15,11 @@ from typing import Any
 from sigma.db.connection import connect, now, transaction
 from sigma.db.errors import NotFound, ValidationError
 
-COLUMNS = "id, name, kind, balance, credit_limit, created_at, deleted_at"
+COLUMNS = "id, name, kind, balance, credit_limit, institution, created_at, deleted_at"
+
+VALID_INSTITUTIONS = frozenset(
+    {"", "santander_cta_cte", "santander_tc", "bancoestado_cuentarut"}
+)
 
 
 def list_accounts(db_path: Path, include_deleted: bool = False) -> list[dict[str, Any]]:
@@ -49,9 +53,11 @@ def create_account(
     kind: str,
     balance: int = 0,
     credit_limit: int = 0,
+    institution: str = "",
 ) -> dict[str, Any]:
     account_id = account_id.strip()
     name = name.strip()
+    institution = institution.strip()
     if not account_id:
         raise ValidationError("El identificador de la cuenta no puede estar vacío.")
     if not name:
@@ -75,14 +81,15 @@ def create_account(
             # Reviving a soft-deleted account keeps its history attached to it.
             conn.execute(
                 "UPDATE accounts SET name = ?, kind = ?, balance = ?, credit_limit = ?,"
-                " deleted_at = NULL WHERE id = ?",
-                (name, kind, balance, credit_limit, account_id),
+                " institution = ?, deleted_at = NULL WHERE id = ?",
+                (name, kind, balance, credit_limit, institution, account_id),
             )
         else:
             conn.execute(
-                "INSERT INTO accounts (id, name, kind, balance, credit_limit, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (account_id, name, kind, balance, credit_limit, now()),
+                "INSERT INTO accounts"
+                " (id, name, kind, balance, credit_limit, institution, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (account_id, name, kind, balance, credit_limit, institution, now()),
             )
 
     return require_account(db_path, account_id)
@@ -93,6 +100,7 @@ def update_account(
     account_id: str,
     name: str | None = None,
     credit_limit: int | None = None,
+    institution: str | None = None,
 ) -> dict[str, Any]:
     account = require_account(db_path, account_id)
 
@@ -109,6 +117,8 @@ def update_account(
             raise ValidationError(
                 "El cupo no puede ser menor que lo que ya has gastado en la tarjeta."
             )
+    if institution is not None:
+        institution = institution.strip()
 
     with transaction(db_path) as conn:
         if name is not None:
@@ -116,6 +126,10 @@ def update_account(
         if credit_limit is not None:
             conn.execute(
                 "UPDATE accounts SET credit_limit = ? WHERE id = ?", (credit_limit, account_id)
+            )
+        if institution is not None:
+            conn.execute(
+                "UPDATE accounts SET institution = ? WHERE id = ?", (institution, account_id)
             )
 
     return require_account(db_path, account_id)
@@ -144,6 +158,16 @@ def rename_account_id(db_path: Path, account_id: str, new_id: str) -> dict[str, 
         )
         conn.execute(
             "UPDATE transfers SET to_account = ? WHERE to_account = ?", (new_id, account_id)
+        )
+        conn.execute(
+            "UPDATE import_batches SET account_id = ? WHERE account_id = ?", (new_id, account_id)
+        )
+        conn.execute(
+            "UPDATE rules SET account_id = ? WHERE account_id = ?", (new_id, account_id)
+        )
+        conn.execute(
+            "UPDATE rules SET set_transfer_account_id = ? WHERE set_transfer_account_id = ?",
+            (new_id, account_id),
         )
         conn.execute("PRAGMA foreign_keys = ON")
 

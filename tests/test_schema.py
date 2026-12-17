@@ -374,9 +374,18 @@ def test_an_empty_investment_account_is_archived_as_debit(tmp_path: Path):
 def test_an_investment_account_holding_pesos_stays_visible(tmp_path: Path):
     path = tmp_path / "con-inversiones.db"
     make_version_3_database(path)
-    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=10_000)
+    with transaction(path) as conn:
+        conn.execute(
+            "INSERT INTO accounts (id, name, kind, balance, created_at)"
+            " VALUES ('wallet', 'Efectivo', 'debit', 10000, '2026-08-03T18:16:25')"
+        )
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+            " pending, created_at) VALUES ('m1', 'expense', 2000, 'Café', 'wallet',"
+            " '2026-08-04', 1, '2026-08-04T10:00:00')"
+        )
+        conn.execute("UPDATE accounts SET balance = 8000 WHERE id = 'wallet'")
     add_investment_account(path, "fintual", 50_000)
-    movements.create_movement(path, "expense", 2_000, "Café", "wallet")
 
     schema.upgrade_database(path)
 
@@ -427,11 +436,20 @@ def make_version_4_database(path: Path) -> None:
     schema.create_database(path)
     with transaction(path) as conn:
         conn.execute("PRAGMA foreign_keys = OFF")
-        conn.execute("DROP INDEX idx_movements_category")
-        conn.execute("DROP INDEX idx_movements_review")
+        for idx in (
+            "idx_movements_category",
+            "idx_movements_review",
+            "idx_movements_import_hash",
+            "idx_transfers_import_hash",
+            "idx_movements_import_batch",
+            "idx_transfers_import_batch",
+        ):
+            conn.execute(f"DROP INDEX IF EXISTS {idx}")
         for table, ddl in (("movements", V4_MOVEMENTS), ("transfers", V4_TRANSFERS)):
             conn.execute("DROP TABLE " + table)
             conn.execute(ddl)
+        conn.execute("DROP TABLE IF EXISTS rules")
+        conn.execute("DROP TABLE IF EXISTS import_batches")
         conn.execute("DROP TABLE categories")
         conn.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
 
@@ -456,7 +474,7 @@ def seed_v4_rows(path: Path) -> None:
 def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
     from sigma.db import categories
 
-    assert schema.schema_version(db) == SCHEMA_VERSION == 5
+    assert schema.schema_version(db) == SCHEMA_VERSION == 6
     names = [c["name"] for c in categories.list_categories(db)]
     assert "Supermercado" in names and "Sueldo" in names
 
@@ -466,7 +484,7 @@ def test_upgrading_a_v4_file_adds_the_new_columns(tmp_path: Path):
     make_version_4_database(path)
     assert schema.schema_version(path) == 4
 
-    assert schema.upgrade_database(path) == 5
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
 
     with transaction(path) as conn:
         movement_cols = {r["name"] for r in conn.execute("PRAGMA table_info(movements)")}
@@ -535,4 +553,103 @@ def test_upgrading_a_v4_file_twice_does_nothing(tmp_path: Path):
     make_version_4_database(path)
     schema.upgrade_database(path)
 
-    assert schema.upgrade_database(path) == 5
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+
+# --- Version 6: imports, rules and account institution ---------------------
+
+
+def make_version_5_database(path: Path) -> None:
+    """A file as Sigma 2.0 phase 1 left it: no import_batches, rules or institution."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        for idx in (
+            "idx_movements_import_hash",
+            "idx_transfers_import_hash",
+            "idx_movements_import_batch",
+            "idx_transfers_import_batch",
+        ):
+            conn.execute(f"DROP INDEX IF EXISTS {idx}")
+        conn.execute("DROP TABLE IF EXISTS rules")
+        conn.execute("DROP TABLE IF EXISTS import_batches")
+        conn.execute(
+            "CREATE TABLE accounts_v5 ("
+            " id TEXT PRIMARY KEY, name TEXT NOT NULL,"
+            " kind TEXT NOT NULL CHECK (kind IN ('debit', 'credit')),"
+            " balance INTEGER NOT NULL DEFAULT 0, credit_limit INTEGER NOT NULL DEFAULT 0,"
+            " created_at TEXT NOT NULL, deleted_at TEXT)"
+        )
+        conn.execute("DROP TABLE accounts")
+        conn.execute("ALTER TABLE accounts_v5 RENAME TO accounts")
+        conn.execute(
+            "CREATE TABLE movements_v5 ("
+            " id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),"
+            " amount INTEGER NOT NULL CHECK (amount > 0), description TEXT NOT NULL,"
+            " account_id TEXT NOT NULL REFERENCES accounts(id), date TEXT NOT NULL,"
+            " pending INTEGER NOT NULL DEFAULT 1,"
+            " reconciliation_id TEXT REFERENCES reconciliations(id),"
+            " created_at TEXT NOT NULL, deleted_at TEXT,"
+            " category_id TEXT REFERENCES categories(id),"
+            " raw_description TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',"
+            " review_status TEXT NOT NULL DEFAULT 'confirmed'"
+            " CHECK (review_status IN ('to_review', 'confirmed')))"
+        )
+        conn.execute("DROP TABLE movements")
+        conn.execute("ALTER TABLE movements_v5 RENAME TO movements")
+        conn.execute(
+            "CREATE TABLE transfers_v5 ("
+            " id TEXT PRIMARY KEY, from_account TEXT NOT NULL REFERENCES accounts(id),"
+            " to_account TEXT NOT NULL REFERENCES accounts(id),"
+            " amount INTEGER NOT NULL CHECK (amount > 0),"
+            " description TEXT NOT NULL DEFAULT '', date TEXT NOT NULL,"
+            " created_at TEXT NOT NULL, deleted_at TEXT,"
+            " notes TEXT NOT NULL DEFAULT '',"
+            " review_status TEXT NOT NULL DEFAULT 'confirmed'"
+            " CHECK (review_status IN ('to_review', 'confirmed')))"
+        )
+        conn.execute("DROP TABLE transfers")
+        conn.execute("ALTER TABLE transfers_v5 RENAME TO transfers")
+        conn.execute("UPDATE meta SET value = '5' WHERE key = 'schema_version'")
+
+
+def test_upgrading_a_v5_file_adds_imports_rules_and_institution(tmp_path: Path):
+    path = tmp_path / "v5.db"
+    make_version_5_database(path)
+    assert schema.schema_version(path) == 5
+
+    assert schema.upgrade_database(path) == 6
+
+    with transaction(path) as conn:
+        tables = schema._table_names(conn)
+        assert {"import_batches", "rules"} <= tables
+        acc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)")}
+        mov_cols = {r["name"] for r in conn.execute("PRAGMA table_info(movements)")}
+        trf_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transfers)")}
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert "institution" in acc_cols
+    assert {"import_batch_id", "import_hash"} <= mov_cols
+    assert {"import_batch_id", "import_hash"} <= trf_cols
+
+
+def test_import_hash_partial_unique_index_allows_soft_deleted_reimport(db: Path):
+    accounts.create_account(db, "cta", "Cuenta", "debit", balance=100_000)
+    with transaction(db) as conn:
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+            " created_at, import_hash)"
+            " VALUES ('m1', 'expense', 1000, 'Café', 'cta', '2026-12-01', 'ts1', 'hash-abc')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+                " created_at, import_hash)"
+                " VALUES ('m2', 'expense', 1000, 'Café', 'cta', '2026-12-01', 'ts2', 'hash-abc')"
+            )
+        # Soft-deleting m1 frees the hash for a re-import.
+        conn.execute("UPDATE movements SET deleted_at = 'ts-del' WHERE id = 'm1'")
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+            " created_at, import_hash)"
+            " VALUES ('m3', 'expense', 1000, 'Café', 'cta', '2026-12-01', 'ts3', 'hash-abc')"
+        )

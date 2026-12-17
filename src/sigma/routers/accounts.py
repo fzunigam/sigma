@@ -20,11 +20,13 @@ class AccountCreate(BaseModel):
     kind: str = Field(..., pattern="^(debit|credit)$")
     balance: int = 0
     credit_limit: int = 0
+    institution: str = Field(default="", max_length=60)
 
 
 class AccountUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
     credit_limit: int | None = None
+    institution: str | None = Field(default=None, max_length=60)
 
 
 class AccountIdUpdate(BaseModel):
@@ -45,6 +47,7 @@ def create_account(payload: AccountCreate) -> dict[str, Any]:
         payload.kind,
         balance=payload.balance,
         credit_limit=payload.credit_limit,
+        institution=payload.institution,
     )
 
 
@@ -55,6 +58,7 @@ def update_account(account_id: str, payload: AccountUpdate) -> dict[str, Any]:
         account_id,
         name=payload.name,
         credit_limit=payload.credit_limit,
+        institution=payload.institution,
     )
 
 

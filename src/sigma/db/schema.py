@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -18,6 +18,7 @@ CREATE TABLE accounts (
     kind         TEXT NOT NULL CHECK (kind IN ('debit', 'credit')),
     balance      INTEGER NOT NULL DEFAULT 0,
     credit_limit INTEGER NOT NULL DEFAULT 0,
+    institution  TEXT NOT NULL DEFAULT '',
     created_at   TEXT NOT NULL,
     deleted_at   TEXT
 );
@@ -40,6 +41,37 @@ CREATE TABLE categories (
     deleted_at TEXT
 );
 
+CREATE TABLE import_batches (
+    id                 TEXT PRIMARY KEY,
+    source             TEXT NOT NULL,
+    account_id         TEXT REFERENCES accounts(id),
+    filename           TEXT NOT NULL DEFAULT '',
+    statement_end_date TEXT,
+    statement_balance  INTEGER,
+    total_rows         INTEGER NOT NULL DEFAULT 0,
+    imported_count     INTEGER NOT NULL DEFAULT 0,
+    skipped_count      INTEGER NOT NULL DEFAULT 0,
+    created_at         TEXT NOT NULL
+);
+
+CREATE TABLE rules (
+    id                      TEXT PRIMARY KEY,
+    name                    TEXT NOT NULL,
+    priority                INTEGER NOT NULL DEFAULT 100,
+    enabled                 INTEGER NOT NULL DEFAULT 1,
+    match_field             TEXT NOT NULL DEFAULT 'raw_description',
+    match_type              TEXT NOT NULL
+                            CHECK (match_type IN ('contains', 'starts_with', 'exact', 'regex')),
+    match_value             TEXT NOT NULL,
+    account_id              TEXT REFERENCES accounts(id),
+    kind_filter             TEXT CHECK (kind_filter IN ('expense', 'income')),
+    set_description         TEXT,
+    set_category_id         TEXT REFERENCES categories(id),
+    set_transfer_account_id TEXT REFERENCES accounts(id),
+    auto_confirm            INTEGER NOT NULL DEFAULT 0,
+    created_at              TEXT NOT NULL
+);
+
 CREATE TABLE movements (
     id                TEXT PRIMARY KEY,
     kind              TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
@@ -55,21 +87,25 @@ CREATE TABLE movements (
     raw_description   TEXT NOT NULL DEFAULT '',
     notes             TEXT NOT NULL DEFAULT '',
     review_status     TEXT NOT NULL DEFAULT 'confirmed'
-                      CHECK (review_status IN ('to_review', 'confirmed'))
+                      CHECK (review_status IN ('to_review', 'confirmed')),
+    import_batch_id   TEXT REFERENCES import_batches(id),
+    import_hash       TEXT
 );
 
 CREATE TABLE transfers (
-    id           TEXT PRIMARY KEY,
-    from_account TEXT NOT NULL REFERENCES accounts(id),
-    to_account   TEXT NOT NULL REFERENCES accounts(id),
-    amount       INTEGER NOT NULL CHECK (amount > 0),
-    description  TEXT NOT NULL DEFAULT '',
-    date         TEXT NOT NULL,
-    created_at   TEXT NOT NULL,
-    deleted_at   TEXT,
-    notes        TEXT NOT NULL DEFAULT '',
-    review_status TEXT NOT NULL DEFAULT 'confirmed'
-                 CHECK (review_status IN ('to_review', 'confirmed'))
+    id              TEXT PRIMARY KEY,
+    from_account    TEXT NOT NULL REFERENCES accounts(id),
+    to_account      TEXT NOT NULL REFERENCES accounts(id),
+    amount          INTEGER NOT NULL CHECK (amount > 0),
+    description     TEXT NOT NULL DEFAULT '',
+    date            TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    deleted_at      TEXT,
+    notes           TEXT NOT NULL DEFAULT '',
+    review_status   TEXT NOT NULL DEFAULT 'confirmed'
+                    CHECK (review_status IN ('to_review', 'confirmed')),
+    import_batch_id TEXT REFERENCES import_batches(id),
+    import_hash     TEXT
 );
 
 CREATE TABLE meta (
@@ -82,6 +118,12 @@ CREATE INDEX idx_movements_pending ON movements(pending) WHERE deleted_at IS NUL
 CREATE INDEX idx_transfers_date ON transfers(date);
 CREATE INDEX idx_movements_category ON movements(category_id);
 CREATE INDEX idx_movements_review ON movements(review_status) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_movements_import_hash ON movements(import_hash)
+    WHERE import_hash IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_transfers_import_hash ON transfers(import_hash)
+    WHERE import_hash IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX idx_movements_import_batch ON movements(import_batch_id);
+CREATE INDEX idx_transfers_import_batch ON transfers(import_batch_id);
 """
 
 # A sober starting set, offered only to brand-new files. Colours are tokens of
@@ -211,6 +253,70 @@ def _upgrade_to_5(conn: sqlite3.Connection) -> None:
         " WHERE deleted_at IS NULL"
     )
 
+
+def _upgrade_to_6(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0 phase 2: import batches, rules, import hashes and account institution."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS import_batches (
+            id                 TEXT PRIMARY KEY,
+            source             TEXT NOT NULL,
+            account_id         TEXT REFERENCES accounts(id),
+            filename           TEXT NOT NULL DEFAULT '',
+            statement_end_date TEXT,
+            statement_balance  INTEGER,
+            total_rows         INTEGER NOT NULL DEFAULT 0,
+            imported_count     INTEGER NOT NULL DEFAULT 0,
+            skipped_count      INTEGER NOT NULL DEFAULT 0,
+            created_at         TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS rules (
+            id                      TEXT PRIMARY KEY,
+            name                    TEXT NOT NULL,
+            priority                INTEGER NOT NULL DEFAULT 100,
+            enabled                 INTEGER NOT NULL DEFAULT 1,
+            match_field             TEXT NOT NULL DEFAULT 'raw_description',
+            match_type              TEXT NOT NULL CHECK (
+                                        match_type IN ('contains','starts_with','exact','regex')
+                                    ),
+            match_value             TEXT NOT NULL,
+            account_id              TEXT REFERENCES accounts(id),
+            kind_filter             TEXT CHECK (kind_filter IN ('expense','income')),
+            set_description         TEXT,
+            set_category_id         TEXT REFERENCES categories(id),
+            set_transfer_account_id TEXT REFERENCES accounts(id),
+            auto_confirm            INTEGER NOT NULL DEFAULT 0,
+            created_at              TEXT NOT NULL
+        )
+        """
+    )
+    _add_column(conn, "accounts", "institution", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "movements", "import_batch_id", "TEXT REFERENCES import_batches(id)")
+    _add_column(conn, "movements", "import_hash", "TEXT")
+    _add_column(conn, "transfers", "import_batch_id", "TEXT REFERENCES import_batches(id)")
+    _add_column(conn, "transfers", "import_hash", "TEXT")
+
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_movements_import_hash ON movements(import_hash)"
+        " WHERE import_hash IS NOT NULL AND deleted_at IS NULL"
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_import_hash ON transfers(import_hash)"
+        " WHERE import_hash IS NOT NULL AND deleted_at IS NULL"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_movements_import_batch ON movements(import_batch_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transfers_import_batch ON transfers(import_batch_id)"
+    )
+
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
 Step = str | Callable[[sqlite3.Connection], None]
@@ -254,6 +360,8 @@ UPGRADES: dict[int, tuple[Step, ...]] = {
     ),
     # Categories, notes and review status. See docs/base-de-datos.md.
     5: (_upgrade_to_5,),
+    # Statement imports, automatic rules and account institution.
+    6: (_upgrade_to_6,),
 }
 
 
