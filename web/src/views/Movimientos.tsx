@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '../components/Card';
 import { EmptyState } from '../components/EmptyState';
-import { useActivity, useBulkChange, useCounts } from '../lib/queries';
+import { useBulkChange } from '../lib/bulkChange';
+import { useActivity, useCounts } from '../lib/queries';
 import { useFreshIds } from '../lib/useFreshIds';
 import { periodFilters, THIS_MONTH, type Period } from '../lib/period';
 import type { Account, Activity, ActivityFilters, Category, MovFilters } from '../lib/types';
@@ -10,13 +11,15 @@ import { BatchBar, MovimientosList } from './MovimientosList';
 import { MovimientosFooter } from './MovimientosFooter';
 import { FilterChips } from './MovimientosChips';
 import { Inspector } from './Inspector';
+import { MovimientosVincular } from './MovimientosVincular';
+import type { Notify } from './CuentaModales';
 
 interface Props {
   filters: MovFilters;
   onFilters: (next: MovFilters) => void;
   accounts: Account[];
   categories: Category[];
-  notify: { error: (text: string) => void };
+  notify: Notify;
   onManageCategories: () => void;
 }
 
@@ -175,6 +178,7 @@ export function Movimientos({
         sort={sort}
         onSort={setSort}
       />
+      <MovimientosVincular notify={notify} />
 
       <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-4 flex-1 min-h-0">
         <section
@@ -219,6 +223,7 @@ export function Movimientos({
             onAdvance={advance}
             onDeleted={afterDelete}
             onManageCategories={onManageCategories}
+            notify={notify}
           />
         ) : (
           <aside

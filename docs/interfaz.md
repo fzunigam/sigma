@@ -91,9 +91,9 @@ cerrado (`tracking-tight`). No hay lema, otra fuente ni versión del nombre en m
 
 **Barra lateral:** logo, **Saldos** en vivo (un clic filtra Movimientos por esa cuenta; `+` crea una
 cuenta; los saldos son texto neutro, nunca verde ni rojo), navegación (Resumen, Movimientos con una
-insignia de «por revisar», Cuentas, sección Automatización con Importar y Reglas, y Ajustes) y, al
+insignia de «por revisar», Cuentas, sección Automatización con Importar, Reglas y Recurrentes, y Ajustes) y, al
 pie, el nombre del `.db`, la versión y el tema. Navegación: Resumen `⌘1`, Movimientos `⌘2`,
-Cuentas `⌘3`, Reportes `⌘4`, Importar `⌘5`, Reglas `⌘6`. La conciliación no tiene entrada propia:
+Cuentas `⌘3`, Reportes `⌘4`, Importar `⌘5` (también `⌘I`), Reglas `⌘6`, Recurrentes `⌘7`, Ajustes `⌘,`. La conciliación no tiene entrada propia:
 se abre desde Cuentas o desde Resumen y deja *Cuentas* iluminada.
 
 **Barra superior:** el buscador-paleta (`⌘K`) y `+ Nuevo` (`⌘N`). La paleta salta de vista, filtra
@@ -116,9 +116,24 @@ los atajos y los totales del filtro activo.
 | `Espacio` | Marcar o desmarcar la fila (aparece la barra de acciones en lote) |
 | `↵` | Confirmar la fila abierta y avanzar |
 | `Esc` | Quitar la selección |
+| `⌘K` / `⌘N` / `⌘I` | Buscar o ir a, registrar, importar |
+| `⌘1`…`⌘7` | Ir a cada pantalla |
+| `?` o `⌘/` | Mostrar la lista de atajos |
+
+La lista completa está dentro de la app (menú Ayuda → Atajos de teclado) y en el menú Archivo e Ir.
 
 Escribir en la búsqueda deja de usar el mes y mira todo el historial. Confirmar y categorizar
 actualizan la lista antes de que el servidor responda y se deshacen si este lo rechaza.
+
+### Vincular traspasos
+
+Cuando dos movimientos sin confirmar de cuentas distintas parecen ser las dos mitades de un mismo
+traspaso (mismo monto exacto, uno que sale y otro que entra, hasta 3 días de diferencia o una
+palabra como «TEF» o «MONTO CANCELADO»), Movimientos muestra arriba un aviso sobrio con el botón
+**«Vincular como 1 traspaso (A → B)»**. Se puede descartar con «Ahora no». Vincular deja un aviso
+con *Deshacer*; en el inspector de un traspaso vinculado, *Separar* lo devuelve a dos movimientos.
+En Importar la misma idea aparece como una opción más de la fila, y solo se marca sola cuando la
+coincidencia es clara.
 
 ## Resumen
 
@@ -128,6 +143,21 @@ con el mes anterior). Debajo, el **flujo de caja** de los últimos 6 meses, las 
 mes** (cada barra abre Movimientos con ese mes y esa categoría) y una bandeja **Pendiente** con
 los movimientos por revisar, el estado de conciliación de cada cuenta («Conciliada hace 3 días» /
 «Sin conciliar este mes», que abre el asistente) y los últimos movimientos.
+
+## Recurrentes
+
+Lista de lo que Sigma detectó que se repite cada mes: arriba el compromiso mensual, la proyección
+anual y la cantidad de cobros activos; debajo, cada cobro con su próxima fecha estimada, un enlace
+a su historial y una equis para decir «No es recurrente». Los descartados quedan plegados al final
+con «Volver a considerar». Desde el inspector de un gasto, «Se repite cada mes» lo marca a mano.
+Los montos son neutros: un cobro recurrente es un compromiso, no una ganancia ni una pérdida.
+
+## Primeros pasos
+
+Un archivo sin cuentas muestra, en vez de Resumen, una bienvenida de tres pasos: elegir las
+cuentas (Santander Cuenta Corriente, Santander Tarjeta de Crédito, BancoEstado CuentaRUT u otra),
+importar una cartola y revisar. Elegir crea las cuentas con su institución, para que Importar las
+reconozca sola.
 
 ## Reportes
 
@@ -179,8 +209,10 @@ reemplaces por uno genérico.
 
 - Cada control tiene `id` y su `<label>` asociado, o un `aria-label`.
 - El foco se ve: hay un `:focus-visible` global con el color de acento.
-- Los diálogos se cierran con Escape y mueven el foco a su interior al abrirse.
-- Se respeta `prefers-reduced-motion`.
+- Los diálogos se cierran con Escape (solo el de más arriba), mantienen el foco dentro mientras
+  están abiertos y lo devuelven al control que los abrió.
+- Se respeta `prefers-reduced-motion`: sin animaciones, sin desplazamiento suave y con el indicador
+  de carga más lento en vez de apagado.
 
 ## Movimiento
 

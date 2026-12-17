@@ -235,7 +235,7 @@ def test_pending_flag_can_be_toggled(api: TestClient):
         "/api/movements", json={"kind": "expense", "amount": 1_000, "description": "Café"}
     ).json()
 
-    api.put(f"/api/movements/{movement['id']}/pending", json={"pending": False})
+    api.put(f"/api/movements/{movement['id']}/review", json={"review_status": "confirmed"})
     assert api.get("/api/summary").json()["to_review"] == 0
 
 

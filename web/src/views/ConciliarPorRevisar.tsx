@@ -4,7 +4,8 @@ import { ActivityRow } from '../components/ActivityRow';
 import { Button } from '../components/Button';
 import { Card, SectionHeader } from '../components/Card';
 import { EmptyState } from '../components/EmptyState';
-import { useActivity, useBulkChange } from '../lib/queries';
+import { useBulkChange } from '../lib/bulkChange';
+import { useActivity } from '../lib/queries';
 import type { Activity, Category } from '../lib/types';
 
 interface Props {

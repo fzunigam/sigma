@@ -32,19 +32,43 @@ export function Modal({ title, hint, onClose, children, footer, width = 'sm' }: 
     element.style.transformOrigin = `${lastPointer.x - box.left}px ${lastPointer.y - box.top}px`;
   }, []);
 
+  // The latest `onClose`, so a parent that passes a new function on every render
+  // does not make the dialog grab the focus again.
+  const close = useRef(onClose);
+  close.current = onClose;
+
   useEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const opener = document.activeElement as HTMLElement | null;
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      // With one dialog on top of another, only the top one answers.
+      const open = document.querySelectorAll('[role="dialog"]');
+      if (open[open.length - 1] !== element) return;
+
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        close.current();
+      } else if (event.key === 'Tab') {
+        trapTab(event, element);
+      }
     };
     document.addEventListener('keydown', onKeyDown);
-    // Move focus into the dialog so Tab stays inside it and Escape works at once.
-    // The first field, not the close button that precedes it in the markup.
+
+    // Move focus into the dialog: the first field, not the close button that
+    // precedes it in the markup.
     const first =
-      panel.current?.querySelector<HTMLElement>('[data-autofocus], input, select, textarea') ??
-      panel.current?.querySelector<HTMLElement>('button');
+      element.querySelector<HTMLElement>('[data-autofocus], input, select, textarea') ??
+      element.querySelector<HTMLElement>('button');
     first?.focus();
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      // Back to where the person was, so the keyboard does not start over.
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, []);
 
   return (
     <div
@@ -88,4 +112,25 @@ export function Modal({ title, hint, onClose, children, footer, width = 'sm' }: 
       </div>
     </div>
   );
+}
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Keeps Tab and Shift+Tab cycling inside the dialog instead of reaching the page behind. */
+function trapTab(event: KeyboardEvent, container: HTMLElement): void {
+  const items = [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (item) => item.offsetParent !== null,
+  );
+  if (items.length === 0) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !container.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !container.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
 }

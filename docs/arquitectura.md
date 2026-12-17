@@ -53,8 +53,12 @@ ORM. La lista combinada de movimientos y traspasos —la que lee la interfaz— 
 porque es una sola consulta que une ambas tablas.
 
 **`sigma/services/`** — Lógica que combina varias tablas sin ser acceso a datos puro: la
-importación de cartolas, el motor de reglas y `reports` (flujo mensual, patrimonio reconstruido
-mes a mes, categorías, comercios y CSV). Son consultas agregadas de solo lectura.
+importación de cartolas, el motor de reglas, `reports` (flujo mensual, patrimonio reconstruido
+mes a mes, categorías, comercios y CSV), `transfer_matcher` (detecta y vincula las dos mitades de
+un traspaso entre cuentas) y `recurring` (detecta cobros que se repiten cada mes). Salvo la
+vinculación, son consultas de solo lectura. Ver
+[0010](decisiones/0010-vincular-traspasos.md) y
+[0011](decisiones/0011-gastos-recurrentes.md).
 
 **`sigma/database.py`** — El ciclo de vida del *archivo*: crear, abrir, migrar, restaurar. Aquí
 viven las reglas de seguridad para carpetas sincronizadas, en un solo lugar.
@@ -76,12 +80,14 @@ hay librería de estado porque no hace falta.
 
 ## Modelo de datos
 
-Cuatro tablas y un diccionario de configuración. El detalle está en
+Cinco tablas y un diccionario de configuración. El detalle está en
 [base-de-datos.md](base-de-datos.md).
 
 - **accounts** — de saldo (`debit`) o tarjeta de crédito (`credit`, con cupo).
 - **movements** — gastos e ingresos. Nacen "pendientes de conciliar".
 - **transfers** — plata que se mueve entre cuentas propias; no es gasto ni ingreso.
+- **recurring_marks** — lo que la persona confirmó o descartó entre los cobros recurrentes
+  detectados. Es lo único que se guarda; la detección se calcula al pedirla.
 - **reconciliations** — el cierre de una cuenta contra el saldo del banco, con el vínculo a los
   movimientos que selló (y, en las de 1.x, un lote global sin saldos).
 - **meta** — versión del esquema y cuentas por defecto.

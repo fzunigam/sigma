@@ -167,11 +167,6 @@ def get_movement(db_path: Path, movement_id: str) -> dict[str, Any]:
     return dict(row)
 
 
-def set_movement_pending(db_path: Path, movement_id: str, pending: bool) -> dict[str, Any]:
-    """Include or exclude a movement from the next reconciliation."""
-    return set_movement_review(db_path, movement_id, "to_review" if pending else "confirmed")
-
-
 def set_movement_review(db_path: Path, movement_id: str, review_status: str) -> dict[str, Any]:
     """Confirm a movement, or send it back to the review queue."""
     status, pending = resolve_review(None, review_status, None)

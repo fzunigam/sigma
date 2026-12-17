@@ -6,7 +6,9 @@ import {
   Folder,
   LayoutGrid,
   Moon,
+  Keyboard,
   Plus,
+  Repeat,
   Scale,
   Search,
   Settings,
@@ -28,6 +30,7 @@ export interface PaletteActions {
   newMovement: (kind: 'expense' | 'income' | 'transfer') => void;
   manageCategories: () => void;
   toggleTheme: () => void;
+  showShortcuts: () => void;
 }
 
 interface Props {
@@ -59,6 +62,7 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
   };
 
   useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -66,7 +70,11 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
       }
     };
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      // Back to where the person was typing or selecting.
+      if (opener && opener !== document.body && document.contains(opener)) opener.focus();
+    };
   }, [onClose]);
 
   const item = `flex items-center gap-2.5 h-9 px-3 mx-2 rounded-[8px] text-body text-text-muted
@@ -131,6 +139,9 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
             <Command.Item className={item} value="Reglas automáticas" keywords={['automatizar', 'categorizar']} onSelect={run(() => actions.go('reglas'))}>
               <Sparkles size={14} /> Reglas
             </Command.Item>
+            <Command.Item className={item} value="Gastos recurrentes" keywords={['suscripciones', 'cobros', 'mensual', 'fijos']} onSelect={run(() => actions.go('recurrentes'))}>
+              <Repeat size={14} /> Recurrentes
+            </Command.Item>
             <Command.Item className={item} value="Ajustes" onSelect={run(() => actions.go('ajustes'))}>
               <Settings size={14} /> Ajustes
             </Command.Item>
@@ -184,6 +195,9 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
           <Command.Group heading="Otras acciones" className={heading}>
             <Command.Item className={item} value="Gestionar categorías" keywords={['crear', 'editar', 'archivar']} onSelect={run(actions.manageCategories)}>
               <Tag size={14} /> Gestionar categorías
+            </Command.Item>
+            <Command.Item className={item} value="Atajos de teclado" keywords={['teclas', 'ayuda', 'combinaciones']} onSelect={run(actions.showShortcuts)}>
+              <Keyboard size={14} /> Atajos de teclado
             </Command.Item>
             <Command.Item className={item} value={theme === 'dark' ? 'Usar tema claro' : 'Usar tema oscuro'} keywords={['apariencia', 'modo']} onSelect={run(actions.toggleTheme)}>
               {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}

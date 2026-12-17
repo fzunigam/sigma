@@ -423,7 +423,7 @@ def test_reconciled_movements_cannot_be_re_flagged(db: Path, wallet):
     reconciliations.run_reconciliation(db, "wallet", 90_000)
 
     with pytest.raises(ValidationError, match="ya fue conciliado"):
-        movements.set_movement_pending(db, movement["id"], True)
+        movements.set_movement_review(db, movement["id"], "to_review")
 
 
 def test_deleting_a_reconciled_movement_leaves_the_snapshot_intact(db: Path, wallet):

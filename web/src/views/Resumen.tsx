@@ -1,6 +1,5 @@
-import { Card, Page, PageHeader } from '../components/Card';
-import { Button } from '../components/Button';
-import { EmptyState } from '../components/EmptyState';
+import { Page, PageHeader } from '../components/Card';
+import { Onboarding } from './Onboarding';
 import { Bandeja, UltimosMovimientos } from './ResumenBandeja';
 import { FlujoDeCaja, TopCategorias } from './ResumenCharts';
 import { ResumenKpis } from './ResumenKpis';
@@ -9,7 +8,8 @@ import type { Activity, MovFilters, Summary } from '../lib/types';
 interface Props {
   summary: Summary;
   onEdit: (item: Activity) => void;
-  onGoToAccounts: () => void;
+  onFirstAccounts: () => void;
+  onNewAccount: () => void;
   onGoToMovements: (filters: MovFilters) => void;
   onGoToReports: () => void;
   onReconcile: (accountId: string) => void;
@@ -23,27 +23,17 @@ interface Props {
 export function Resumen({
   summary,
   onEdit,
-  onGoToAccounts,
+  onFirstAccounts,
+  onNewAccount,
   onGoToMovements,
   onGoToReports,
   onReconcile,
 }: Props) {
   if (summary.accounts.length === 0) {
     return (
-      <Page>
-        <PageHeader title="Resumen" hint="Cómo estás hoy y qué pasó este mes." />
-        <Card>
-          <EmptyState
-            title="Aún no tienes cuentas"
-            hint="Crea una cuenta para empezar a registrar movimientos."
-            action={
-              <Button variant="primary" onClick={onGoToAccounts}>
-                Crear la primera cuenta
-              </Button>
-            }
-          />
-        </Card>
-      </Page>
+      <div className="@container">
+        <Onboarding onCreated={onFirstAccounts} onOther={onNewAccount} />
+      </div>
     );
   }
 

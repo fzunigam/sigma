@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -110,7 +110,16 @@ CREATE TABLE transfers (
     review_status   TEXT NOT NULL DEFAULT 'confirmed'
                     CHECK (review_status IN ('to_review', 'confirmed')),
     import_batch_id TEXT REFERENCES import_batches(id),
-    import_hash     TEXT
+    import_hash     TEXT,
+    secondary_import_hash TEXT,
+    linked          INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE recurring_marks (
+    key        TEXT PRIMARY KEY,
+    status     TEXT NOT NULL CHECK (status IN ('confirmed', 'dismissed')),
+    label      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
 );
 
 CREATE TABLE meta (
@@ -127,6 +136,8 @@ CREATE UNIQUE INDEX idx_movements_import_hash ON movements(import_hash)
     WHERE import_hash IS NOT NULL AND deleted_at IS NULL;
 CREATE UNIQUE INDEX idx_transfers_import_hash ON transfers(import_hash)
     WHERE import_hash IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_transfers_secondary_hash ON transfers(secondary_import_hash)
+    WHERE secondary_import_hash IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX idx_movements_import_batch ON movements(import_batch_id);
 CREATE INDEX idx_transfers_import_batch ON transfers(import_batch_id);
 CREATE INDEX idx_reconciliations_account ON reconciliations(account_id, date);
@@ -348,6 +359,35 @@ def _upgrade_to_7(conn: sqlite3.Connection) -> None:
     )
 
 
+def _upgrade_to_8(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0 phase 4: linked transfers keep both statements' hashes, and
+    the user's verdicts on recurring expenses are remembered.
+
+    A transfer linked from the two sides of a payment carries the hash of each
+    one, so importing either statement again still recognises its row, and
+    ``linked`` marks it so it can be split back into those two sides.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    _add_column(conn, "transfers", "secondary_import_hash", "TEXT")
+    _add_column(conn, "transfers", "linked", "INTEGER NOT NULL DEFAULT 0")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_secondary_hash"
+        " ON transfers(secondary_import_hash)"
+        " WHERE secondary_import_hash IS NOT NULL AND deleted_at IS NULL"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS recurring_marks (
+            key        TEXT PRIMARY KEY,
+            status     TEXT NOT NULL CHECK (status IN ('confirmed', 'dismissed')),
+            label      TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
+
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
 Step = str | Callable[[sqlite3.Connection], None]
@@ -395,6 +435,8 @@ UPGRADES: dict[int, tuple[Step, ...]] = {
     6: (_upgrade_to_6,),
     # Reconciliation per account: statement balance, calculated balance, difference.
     7: (_upgrade_to_7,),
+    # Linked transfers (second import hash) and recurring-expense verdicts.
+    8: (_upgrade_to_8,),
 }
 
 

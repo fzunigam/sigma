@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Minus, Plus, RotateCcw } from 'lucide-react';
+import { Check, RotateCcw } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '../components/Button';
-import { CategorySelect } from '../components/CategorySelect';
-import { AmountInput, DateInput, Field, Input, Segmented, Select } from '../components/Field';
 import { Money } from '../components/Money';
+import { InspectorExtras } from './InspectorExtras';
+import { InspectorFields, type Edits } from './InspectorFields';
 import { InspectorRuleCard } from './InspectorRuleCard';
 import { api, ApiError } from '../lib/api';
 import { invalidateMoney } from '../lib/queries';
-import { todayIso } from '../lib/format';
-import type { Account, Activity, Category, MovementKind } from '../lib/types';
+import type { Account, Activity, Category } from '../lib/types';
+import type { Notify } from './CuentaModales';
 
 interface Props {
   item: Activity;
@@ -21,17 +21,7 @@ interface Props {
   onAdvance: () => void;
   onDeleted: () => void;
   onManageCategories: () => void;
-}
-
-interface Edits {
-  kind?: MovementKind;
-  amount?: string;
-  description?: string;
-  account?: string;
-  target?: string;
-  category?: string | null;
-  date?: string;
-  notes?: string;
+  notify: Notify;
 }
 
 const KIND_LABEL = { expense: 'Gasto', income: 'Ingreso', transfer: 'Traspaso' } as const;
@@ -50,6 +40,7 @@ export function Inspector({
   onAdvance,
   onDeleted,
   onManageCategories,
+  notify,
 }: Props) {
   const client = useQueryClient();
   const isTransfer = item.record === 'transfer';
@@ -80,8 +71,6 @@ export function Inspector({
   };
   const get = <K extends keyof Edits>(key: K): Required<Edits>[K] =>
     (key in edits ? edits[key] : base[key]) as Required<Edits>[K];
-
-  const sources = isTransfer ? accounts.filter((one) => one.kind !== 'credit') : accounts;
 
   /** Save what changed. `extra` carries a choice made this very moment. */
   async function commit(extra: Edits = {}, confirm = false): Promise<boolean> {
@@ -191,7 +180,6 @@ export function Inspector({
   });
 
   const signed = item.kind === 'expense' ? -item.amount : item.amount;
-  const id = (name: string) => `insp-${name}`;
   const save = () => void commit();
 
   return (
@@ -239,120 +227,18 @@ export function Inspector({
           />
         )}
 
-        {!isTransfer && (
-          <Segmented
-            ariaLabel="Tipo de movimiento"
-            value={get('kind')}
-            onChange={(kind) => choose({ kind })}
-            options={[
-              { value: 'expense', label: 'Gasto', icon: <Minus size={12} /> },
-              { value: 'income', label: 'Ingreso', icon: <Plus size={12} /> },
-            ]}
-          />
-        )}
+        <InspectorFields
+          item={item}
+          accounts={accounts}
+          categories={categories}
+          get={get}
+          type={(patch) => setEdits((current) => ({ ...current, ...patch }))}
+          choose={choose}
+          save={save}
+          onManageCategories={onManageCategories}
+        />
 
-        <Field label="Descripción" htmlFor={id('descripcion')} hint={isTransfer ? 'Opcional.' : undefined}>
-          <Input
-            id={id('descripcion')}
-            value={get('description')}
-            onChange={(event) => setEdits({ ...edits, description: event.target.value })}
-            onBlur={save}
-            maxLength={200}
-          />
-        </Field>
-
-        <Field label="Monto" htmlFor={id('monto')}>
-          <AmountInput
-            id={id('monto')}
-            value={get('amount')}
-            onValueChange={(amount) => setEdits({ ...edits, amount })}
-            onBlur={save}
-          />
-        </Field>
-
-        {!isTransfer && (
-          <Field label="Categoría" htmlFor={id('categoria')}>
-            <CategorySelect
-              id={id('categoria')}
-              value={get('category')}
-              onChange={(category) => choose({ category })}
-              categories={categories}
-              kind={get('kind')}
-              current={{ id: item.category_id, name: item.category_name }}
-            />
-            <button
-              type="button"
-              onClick={onManageCategories}
-              className="text-label text-text-subtle hover:text-accent transition-colors"
-            >
-              Gestionar categorías
-            </button>
-          </Field>
-        )}
-
-        <Field label={isTransfer ? 'Desde' : 'Cuenta'} htmlFor={id('cuenta')}>
-          <Select
-            id={id('cuenta')}
-            value={get('account')}
-            onChange={(event) => choose({ account: event.target.value })}
-          >
-            {sources.map((one) => (
-              <option key={one.id} value={one.id}>
-                {one.name}
-              </option>
-            ))}
-            {/* Keeps an archived account readable instead of silently switching it. */}
-            {!sources.some((one) => one.id === get('account')) && (
-              <option value={get('account')}>{item.account_name}</option>
-            )}
-          </Select>
-        </Field>
-
-        {isTransfer && (
-          <Field label="Hacia" htmlFor={id('destino')}>
-            <Select
-              id={id('destino')}
-              value={get('target')}
-              onChange={(event) => choose({ target: event.target.value })}
-            >
-              {accounts
-                .filter((one) => one.id !== get('account'))
-                .map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.name}
-                  </option>
-                ))}
-              {!accounts.some((one) => one.id === get('target')) && (
-                <option value={get('target')}>{item.to_account_name}</option>
-              )}
-            </Select>
-          </Field>
-        )}
-
-        <Field label="Fecha" htmlFor={id('fecha')}>
-          <DateInput
-            id={id('fecha')}
-            value={get('date')}
-            max={todayIso()}
-            onChange={(event) => setEdits({ ...edits, date: event.target.value })}
-            onBlur={save}
-          />
-        </Field>
-
-        <Field label="Notas" htmlFor={id('notas')} hint="Opcional.">
-          <textarea
-            id={id('notas')}
-            value={get('notes')}
-            rows={3}
-            maxLength={1000}
-            onChange={(event) => setEdits({ ...edits, notes: event.target.value })}
-            onBlur={save}
-            className="w-full px-3 py-2 bg-field border border-field-line resize-none
-              rounded-[var(--radius-control)] text-sm text-text placeholder:text-text-subtle
-              hover:border-line-strong focus:border-accent focus:outline-none
-              focus:ring-3 focus:ring-accent-soft"
-          />
-        </Field>
+        <InspectorExtras item={item} notify={notify} onError={setError} />
 
         {reconciled && (
           <p className="text-label text-text-subtle">Ya fue conciliado, así que no vuelve a revisión.</p>

@@ -17,7 +17,7 @@ from sigma.db.errors import ValidationError
 from sigma.db.movements import balance_delta, clean_description
 from sigma.db.schema import new_id
 from sigma.db.transfers import _transfer_deltas
-from sigma.services import rules_engine
+from sigma.services import rules_engine, transfer_matcher
 from sigma.services.importer import CsvMapping, parse_statement
 from sigma.services.importer.common import fold_ascii
 
@@ -87,11 +87,13 @@ def _existing_hashes(db_path: Path) -> set[str]:
             )
         }
         trf_hashes = {
-            r["import_hash"]
+            digest
             for r in conn.execute(
-                "SELECT import_hash FROM transfers"
-                " WHERE import_hash IS NOT NULL AND deleted_at IS NULL"
+                "SELECT import_hash, secondary_import_hash FROM transfers"
+                " WHERE deleted_at IS NULL"
             )
+            for digest in (r["import_hash"], r["secondary_import_hash"])
+            if digest is not None
         }
     return mov_hashes | trf_hashes
 
@@ -145,8 +147,7 @@ def preview_import(
     stmt = parse_statement(content, filename, csv_mapping=mapping_obj)
 
     resolved_account = account_id or suggest_account(db_path, stmt.source)
-    if resolved_account:
-        require_account(db_path, resolved_account)
+    account_row = require_account(db_path, resolved_account) if resolved_account else None
 
     # For CSV without explicit mapping, try the saved mapping for this account.
     if stmt.source == "csv" and mapping_obj is None:
@@ -160,6 +161,9 @@ def preview_import(
         _manual_movements_for_account(db_path, resolved_account) if resolved_account else []
     )
     used_manual_ids: set[str] = set()
+    counterparts = (
+        transfer_matcher.CounterpartIndex.load(db_path, account_row) if account_row else None
+    )
 
     occurrences: dict[tuple[str, str, int, str], int] = defaultdict(int)
     preview_rows: list[dict[str, Any]] = []
@@ -170,6 +174,7 @@ def preview_import(
         "duplicate": 0,
         "manual_duplicate": 0,
         "card_payment": 0,
+        "transfer_match": 0,
     }
 
     hash_account = resolved_account or "__unassigned__"
@@ -204,27 +209,43 @@ def preview_import(
         auto_confirm = bool(matched_rule["auto_confirm"]) if matched_rule else False
 
         manual_match: dict[str, Any] | None = None
+        transfer_match: dict[str, Any] | None = None
         if imp_hash in known_hashes:
             status = "duplicate"
             default_action = "skip"
             counts["duplicate"] += 1
-        elif row.is_card_payment:
-            status = "card_payment"
-            default_action = "skip"
-            counts["card_payment"] += 1
         else:
-            manual_match = _find_manual_match(
-                manual_rows,
-                used_manual_ids,
-                kind=row.kind,
-                amount=row.amount,
-                date_iso=row.date,
-            )
+            if not row.is_card_payment:
+                manual_match = _find_manual_match(
+                    manual_rows,
+                    used_manual_ids,
+                    kind=row.kind,
+                    amount=row.amount,
+                    date_iso=row.date,
+                )
+            if manual_match is None and counterparts is not None:
+                transfer_match = counterparts.find(
+                    kind=row.kind,
+                    amount=row.amount,
+                    date=row.date,
+                    text=f"{row.raw_description} {row.description}",
+                    card_payment=row.is_card_payment,
+                )
+
             if manual_match is not None:
                 used_manual_ids.add(manual_match["id"])
                 status = "manual_duplicate"
                 default_action = "skip"
                 counts["manual_duplicate"] += 1
+            elif transfer_match is not None:
+                status = "transfer_match"
+                sure = transfer_match["confidence"] == "high"
+                default_action = "link_transfer" if sure else "import"
+                counts["transfer_match"] += 1
+            elif row.is_card_payment:
+                status = "card_payment"
+                default_action = "skip"
+                counts["card_payment"] += 1
             elif matched_rule is not None:
                 status = "rule_matched"
                 default_action = "import"
@@ -258,6 +279,7 @@ def preview_import(
                 "rule_id": matched_rule["id"] if matched_rule else None,
                 "rule_name": matched_rule["name"] if matched_rule else None,
                 "manual_match": manual_match,
+                "transfer_match": transfer_match,
             }
         )
 
@@ -363,6 +385,25 @@ def commit_import(
                 linked_count += 1
                 skipped_count += 1
                 continue
+
+            if action == "link_transfer":
+                linked = transfer_matcher.link_row(
+                    conn,
+                    account=account,
+                    kind=kind,
+                    amount=amount,
+                    date=date_iso,
+                    description=desc,
+                    import_hash=imp_hash,
+                    counterpart_type=str(row.get("counterpart_type") or ""),
+                    counterpart_id=str(row.get("counterpart_id") or ""),
+                )
+                if linked:
+                    known_hashes.add(imp_hash)
+                    linked_count += 1
+                    continue
+                # The other half changed since the preview: take the row as an
+                # ordinary one rather than losing it.
 
             # action == "import"
             auto_confirm = bool(row.get("auto_confirm", False))

@@ -1,12 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
+import type { ToastAction } from '../components/Toaster';
 import { AmountInput, Field, Input, Segmented, Select } from '../components/Field';
 import { api, ApiError } from '../lib/api';
 import { money } from '../lib/format';
 import type { Account } from '../lib/types';
 
-export type Notify = { success: (text: string) => void; error: (text: string) => void };
+export type Notify = {
+  success: (text: string, action?: ToastAction) => void;
+  error: (text: string) => void;
+};
 
 const INSTITUTIONS = [
   { value: '', label: 'Ninguna (manual)' },

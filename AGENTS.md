@@ -30,6 +30,7 @@ src/sigma/
   settings.py      Ajustes de la app (ruta del .db, recientes, tema)
   bridge.py        Diálogos nativos de archivo expuestos a JavaScript
   db/              Acceso a datos, un módulo por tema
+  services/        Lógica que cruza tablas: importación, reglas, reportes, traspasos, recurrentes
 web/src/
   lib/             api, queries (react-query), format, period, bridge, types
   components/      Piezas reutilizables

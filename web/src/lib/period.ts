@@ -1,4 +1,4 @@
-import { currentPeriod, monthLabel, monthsAgoStart } from './format';
+import { currentPeriod, monthsAgoStart } from './format';
 import type { ActivityFilters } from './types';
 
 export type PeriodMode = 'month' | 'quarter' | 'year' | 'all';
@@ -29,19 +29,6 @@ export function periodFilters(period: Period): ActivityFilters {
       return { date_from: `${new Date().getFullYear()}-01-01` };
     default:
       return {};
-  }
-}
-
-export function periodLabel(period: Period): string {
-  switch (period.mode) {
-    case 'month':
-      return monthLabel(period.month);
-    case 'quarter':
-      return 'Últimos 3 meses';
-    case 'year':
-      return `Año ${new Date().getFullYear()}`;
-    default:
-      return 'Todo el historial';
   }
 }
 

@@ -79,10 +79,16 @@ entradas, reorganizar (agrupar, archivar lo viejo).
   Pillow), motor de reglas y sugerencia en Inspector. Capturas confiables en esta máquina vía
   Chrome headless con CDP (`websockets` + `Page.captureScreenshot`) cuando `CGWindowListCreateImage`
   devuelve negro.
-- 2026-12-17 — **Fase 3 (2.0) preparada en `sigma-2`, pendiente de aprobación de capturas:** gráficos en
+- 2026-12-17 — **Fase 3 (2.0) cerrada en `sigma-2`:** gráficos en
   SVG propio sin `recharts` (ADR 0009: colores por variables CSS, nunca verde/rojo, bundle chico);
   CSV con `;` y BOM (Excel en español), guardado desde Python con diálogo nativo porque WKWebView no
   descarga; conciliación por cuenta (ADR 0008) con ajuste explícito «Ajuste de conciliación» dentro
   de la misma transacción; los traspasos no guardan `reconciliation_id`; Resumen ya no tiene
-  formulario (se registra con `⌘N`); atajos Reportes `⌘4`, Importar `⌘5`, Reglas `⌘6`. No hacer
-  commit hasta que el usuario apruebe las capturas oscuro/claro.
+  formulario (se registra con `⌘N`); atajos Reportes `⌘4`, Importar `⌘5`, Reglas `⌘6`.
+- 2026-12-17 — **Fase 4 (2.0) aprobada y lanzada como `v2.0.0`:**
+  vincular traspasos (ADR 0010: conserva ambos hashes, `linked=1`, batch NULL; deshacer una
+  importación no deshace vínculos), recurrentes detectados (ADR 0011, `services/recurring.py`
+  separado de `reports.py` por tamaño; atajo `⌘7`), bienvenida con primeros pasos, menú Ayuda con
+  atajos, foco/Escape en diálogos. Esquema v8 verificado con una copia de una base v1.x (saldos y
+  conteos idénticos). Código muerto de 1.x retirado (`/pending`, `forget_database`). Al capturar con
+  CDP: las expresiones de `Runtime.evaluate` deben devolver primitivos (no nodos DOM).

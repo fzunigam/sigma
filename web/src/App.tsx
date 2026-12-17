@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Sidebar, type View } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
-import { CommandPalette } from './components/CommandPalette';
+import { AppOverlays, type NewKind, type Overlay } from './components/AppOverlays';
 import { Toaster, useToasts } from './components/Toaster';
 import { Bienvenida } from './views/Bienvenida';
 import { Resumen } from './views/Resumen';
@@ -13,16 +13,12 @@ import { Reportes } from './views/Reportes';
 import { Importar } from './views/Importar';
 import { Reglas } from './views/Reglas';
 import { Ajustes } from './views/Ajustes';
-import { EditarMovimiento } from './views/EditarMovimiento';
-import { NuevaCuenta } from './views/CuentaModales';
-import { QuickAdd } from './views/QuickAdd';
+import { Recurrentes } from './views/Recurrentes';
 import { api, ApiError } from './lib/api';
 import * as bridge from './lib/bridge';
 import { focusTarget, useCommands, type Command } from './lib/commands';
 import { invalidateMoney, useCategories, useSummary } from './lib/queries';
-import type { Activity, DatabaseStatus, MovFilters } from './lib/types';
-
-type NewKind = 'expense' | 'income' | 'transfer';
+import type { DatabaseStatus, MovFilters } from './lib/types';
 
 export default function App() {
   const client = useQueryClient();
@@ -32,10 +28,9 @@ export default function App() {
   const [view, setView] = useState<View>('resumen');
   const [reconcileId, setReconcileId] = useState<string | null>(null);
   const [movFilters, setMovFilters] = useState<MovFilters>({});
-  const [editing, setEditing] = useState<Activity | null>(null);
-  const [quickAdd, setQuickAdd] = useState<NewKind | null>(null);
-  const [palette, setPalette] = useState(false);
-  const [creatingAccount, setCreatingAccount] = useState(false);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const closeOverlay = useCallback(() => setOverlay(null), []);
+  const quickAdd = useCallback((kind: NewKind) => setOverlay({ type: 'new', kind }), []);
 
   const isOpen = Boolean(database?.is_open);
   const summaryQuery = useSummary(isOpen);
@@ -77,8 +72,9 @@ export default function App() {
 
   useCommands((command: Command) => {
     if (command.startsWith('go:')) setView(command.slice(3) as View);
-    else if (command === 'new') setQuickAdd('expense');
-    else if (command === 'palette') setPalette(true);
+    else if (command === 'new') quickAdd('expense');
+    else if (command === 'palette') setOverlay({ type: 'palette' });
+    else if (command === 'shortcuts') setOverlay({ type: 'shortcuts' });
     else if (command === 'find') {
       setView('movimientos');
       focusTarget('find');
@@ -140,7 +136,7 @@ export default function App() {
         accounts={sidebarAccounts}
         activeAccount={movFilters.account_id}
         onSelectAccount={(id) => goToMovements({ account_id: id })}
-        onNewAccount={() => setCreatingAccount(true)}
+        onNewAccount={() => setOverlay({ type: 'account' })}
         toReview={summary.to_review}
         database={database}
         theme={database.theme}
@@ -148,7 +144,7 @@ export default function App() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col bg-canvas">
-        <TopBar onOpenPalette={() => setPalette(true)} onNew={() => setQuickAdd('expense')} />
+        <TopBar onOpenPalette={() => setOverlay({ type: 'palette' })} onNew={() => quickAdd('expense')} />
 
         <main
           className={`flex-1 min-h-0 px-8 pb-8 ${
@@ -158,8 +154,12 @@ export default function App() {
           {view === 'resumen' && (
             <Resumen
               summary={summary}
-              onEdit={setEditing}
-              onGoToAccounts={() => setView('cuentas')}
+              onEdit={(item) => setOverlay({ type: 'edit', item })}
+              onFirstAccounts={() => {
+                refresh();
+                setView('importar');
+              }}
+              onNewAccount={() => setOverlay({ type: 'account' })}
               onGoToMovements={goToMovements}
               onGoToReports={() => setView('reportes')}
               onReconcile={reconcile}
@@ -184,7 +184,7 @@ export default function App() {
               account={reconcileAccount}
               categories={categories}
               onBack={() => setView('cuentas')}
-              onEdit={setEditing}
+              onEdit={(item) => setOverlay({ type: 'edit', item })}
               onChanged={refresh}
               notify={notify}
             />
@@ -206,6 +206,7 @@ export default function App() {
           {view === 'reglas' && (
             <Reglas accounts={summary.accounts} categories={categories} notify={notify} />
           )}
+          {view === 'recurrentes' && <Recurrentes notify={notify} onGoToMovements={goToMovements} />}
           {view === 'ajustes' && (
             <Ajustes
               database={database}
@@ -216,61 +217,26 @@ export default function App() {
         </main>
       </div>
 
-      {editing && (
-        <EditarMovimiento
-          item={editing}
-          accounts={summary.accounts}
-          onClose={() => setEditing(null)}
-          onDone={(message) => {
-            setEditing(null);
-            notify.success(message);
-            refresh();
-          }}
-        />
-      )}
-
-      {quickAdd && (
-        <QuickAdd
-          accounts={summary.accounts}
-          categories={categories}
-          preferences={summary.preferences}
-          initialKind={quickAdd}
-          onClose={() => setQuickAdd(null)}
-          onDone={(message) => {
-            setQuickAdd(null);
-            notify.success(message);
-          }}
-        />
-      )}
-
-      {creatingAccount && (
-        <NuevaCuenta
-          onClose={() => setCreatingAccount(false)}
-          onDone={() => {
-            setCreatingAccount(false);
-            refresh();
-          }}
-          notify={notify}
-        />
-      )}
-
-      {palette && (
-        <CommandPalette
-          accounts={sidebarAccounts}
-          categories={categories}
-          theme={database.theme}
-          onClose={() => setPalette(false)}
-          actions={{
-            go: setView,
-            filterAccount: (id) => goToMovements({ account_id: id }),
-            filterCategory: (id) => goToMovements({ category_id: id }),
-            search: (text) => goToMovements({ search: text }),
-            newMovement: setQuickAdd,
-            manageCategories,
-            toggleTheme,
-          }}
-        />
-      )}
+      <AppOverlays
+        overlay={overlay}
+        onClose={closeOverlay}
+        summary={summary}
+        categories={categories}
+        accounts={sidebarAccounts}
+        theme={database.theme}
+        notify={notify}
+        onChanged={refresh}
+        onShortcuts={() => setOverlay({ type: 'shortcuts' })}
+        palette={{
+          go: setView,
+          filterAccount: (id) => goToMovements({ account_id: id }),
+          filterCategory: (id) => goToMovements({ category_id: id }),
+          search: (text) => goToMovements({ search: text }),
+          newMovement: quickAdd,
+          manageCategories,
+          toggleTheme,
+        }}
+      />
 
       <Toaster toasts={notify.toasts} onDismiss={notify.dismiss} />
     </div>

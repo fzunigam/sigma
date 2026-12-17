@@ -113,17 +113,21 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
           transfer_account_id: r.transfer_account_id,
           auto_confirm: r.auto_confirm,
           manual_movement_id: r.manual_match?.id ?? null,
+          counterpart_type: r.transfer_match?.type ?? null,
+          counterpart_id: r.transfer_match?.id ?? null,
         })),
       });
       invalidateImports(client);
       setPreview(null);
       setFile(null);
       setActions({});
+      const linked = batch.linked_count ?? 0;
       notify.success(
         `Importación lista: ${batch.imported_count} movimientos agregados` +
+          (linked > 0 ? `, ${linked} vinculados` : '') +
           (batch.skipped_count > 0 ? `, ${batch.skipped_count} omitidos.` : '.'),
       );
-      if (batch.imported_count > 0) onGoToMovements();
+      if (batch.imported_count + linked > 0) onGoToMovements();
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'No se pudo completar la importación.');
     } finally {
@@ -137,9 +141,9 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
       const res = await api.undoImport(batchId);
       invalidateImports(client);
       const total = res.removed_movements + res.removed_transfers;
-      notify.success(`Lote deshecho (${total} registros revertidos).`);
+      notify.success(`Importación deshecha: ${total} ${total === 1 ? 'movimiento revertido' : 'movimientos revertidos'}.`);
     } catch (caught) {
-      notify.error(caught instanceof ApiError ? caught.message : 'No se pudo deshacer el lote.');
+      notify.error(caught instanceof ApiError ? caught.message : 'No se pudo deshacer la importación.');
     } finally {
       setUndoingId(null);
     }
@@ -228,7 +232,7 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
           <Card>
             <EmptyState
               title="Sin importaciones todavía"
-              hint="Cuando importes una cartola aparecerá aquí, con la opción de deshacer el lote completo."
+              hint="Cuando importes una cartola aparecerá aquí, con la opción de deshacerla completa."
             />
           </Card>
         ) : (
@@ -261,7 +265,7 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
                     loading={undoingId === batch.id}
                     onClick={() => void onUndo(batch.id)}
                   >
-                    Deshacer lote
+                    Deshacer importación
                   </Button>
                 </div>
               </div>

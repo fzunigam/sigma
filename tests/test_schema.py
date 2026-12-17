@@ -474,7 +474,7 @@ def seed_v4_rows(path: Path) -> None:
 def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
     from sigma.db import categories
 
-    assert schema.schema_version(db) == SCHEMA_VERSION == 7
+    assert schema.schema_version(db) == SCHEMA_VERSION == 8
     names = [c["name"] for c in categories.list_categories(db)]
     assert "Supermercado" in names and "Sueldo" in names
 
@@ -697,7 +697,7 @@ def test_upgrading_a_v6_file_adds_the_reconciliation_columns(tmp_path: Path):
     make_version_6_database(path)
     assert schema.schema_version(path) == 6
 
-    assert schema.upgrade_database(path) == 7
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
 
     with transaction(path) as conn:
         columns = {r["name"] for r in conn.execute("PRAGMA table_info(reconciliations)")}
@@ -756,3 +756,73 @@ def test_the_upgrade_to_v7_tolerates_columns_that_are_already_there(db: Path):
         conn.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
 
     assert schema.upgrade_database(db) == SCHEMA_VERSION
+
+
+# --- Version 8: linked transfers and recurring verdicts -----------------------------
+
+
+def make_version_7_database(path: Path) -> None:
+    """A file as Sigma 2.0 phase 3 left it: one import hash per transfer, no verdicts."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("DROP INDEX IF EXISTS idx_transfers_secondary_hash")
+        conn.execute("ALTER TABLE transfers DROP COLUMN secondary_import_hash")
+        conn.execute("ALTER TABLE transfers DROP COLUMN linked")
+        conn.execute("DROP TABLE recurring_marks")
+        conn.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+
+
+def test_upgrading_a_v7_file_adds_the_second_hash_and_the_verdicts(tmp_path: Path):
+    path = tmp_path / "v7.db"
+    make_version_7_database(path)
+    assert schema.schema_version(path) == 7
+
+    assert schema.upgrade_database(path) == 8
+
+    with transaction(path) as conn:
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(transfers)")}
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(transfers)")}
+        tables = schema._table_names(conn)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert {"secondary_import_hash", "linked"} <= columns
+    assert "idx_transfers_secondary_hash" in indexes
+    assert "recurring_marks" in tables
+
+
+def test_upgrading_a_v7_file_keeps_transfers_and_balances(tmp_path: Path):
+    path = tmp_path / "v7.db"
+    make_version_7_database(path)
+    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=50_000)
+    accounts.create_account(path, "bank", "Banco", "debit")
+    transfers.create_transfer(path, "wallet", "bank", 20_000, description="Ahorro")
+
+    schema.upgrade_database(path)
+
+    [row] = [r for r in movements.list_activity(path) if r["record"] == "transfer"]
+    assert (row["amount"], row["description"]) == (20_000, "Ahorro")
+    assert accounts.get_account(path, "wallet")["balance"] == 30_000
+    assert accounts.get_account(path, "bank")["balance"] == 20_000
+
+
+def test_the_upgrade_to_v8_tolerates_objects_that_are_already_there(db: Path):
+    with transaction(db) as conn:
+        conn.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+
+    assert schema.upgrade_database(db) == SCHEMA_VERSION
+
+
+def test_a_secondary_import_hash_is_unique_among_live_transfers(db: Path):
+    accounts.create_account(db, "a", "A", "debit", balance=100_000)
+    accounts.create_account(db, "b", "B", "debit")
+    with transaction(db) as conn:
+        for number in (1, 2):
+            conn.execute(
+                "INSERT INTO transfers (id, from_account, to_account, amount, date, created_at,"
+                " secondary_import_hash) VALUES (?, 'a', 'b', 100, '2026-12-01', 'ts', ?)",
+                (f"t{number}", "hash-x" if number == 1 else "hash-y"),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE transfers SET secondary_import_hash = 'hash-x' WHERE id = 't2'")
+        conn.execute("UPDATE transfers SET deleted_at = 'ts' WHERE id = 't1'")
+        conn.execute("UPDATE transfers SET secondary_import_hash = 'hash-x' WHERE id = 't2'")

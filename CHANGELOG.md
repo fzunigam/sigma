@@ -5,6 +5,8 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-17
+
 ### Added
 - **Categorías.** Cada movimiento puede tener una categoría opcional, con nombre, tipo (gastos,
   ingresos o ambos) y uno de siete colores. Se crean, editan y archivan en Ajustes; archivar no
@@ -21,16 +23,27 @@ Cambios que se notan al usar Sigma. Formato:
 - **Paleta `⌘K`** para saltar de pantalla, filtrar por cuenta o categoría y buscar, y **registro
   rápido `⌘N`** para anotar un gasto, ingreso o traspaso desde cualquier pantalla.
 - **Saldos en la barra lateral**; un clic en una cuenta muestra sus movimientos.
-- **Importación de cartolas.** Nueva pantalla Importar (`⌘4`) con soporte automático para Santander
+- **Importación de cartolas.** Nueva pantalla Importar (`⌘5`) con soporte automático para Santander
   Cuenta Corriente (`.xlsx`), BancoEstado CuentaRUT (`.xlsx`), Santander Tarjeta de Crédito
   (`.pdf`) y archivos `.csv` genéricos con mapeo de columnas recordado por cuenta. Incluye
   previsualización, deduplicación por hash determinista, cruce con movimientos manuales (±3 días),
   detección de pagos de tarjeta y deshacer lote completo.
-- **Motor automático de reglas.** Nueva pantalla Reglas (`⌘5`) con prioridad ordenada, prueba en
+- **Motor automático de reglas.** Nueva pantalla Reglas (`⌘6`) con prioridad ordenada, prueba en
   vivo contra movimientos existentes, normalización de descripción, asignación de categoría,
   conversión a traspaso entre cuentas, auto-confirmación y aplicación retroactiva. El inspector de
   Movimientos sugiere crear una regla al categorizar un comercio.
-
+- **Vincular traspasos entre cuentas.** Cuando dos movimientos de cuentas distintas parecen ser
+  las dos mitades de un traspaso o del pago de una tarjeta, Movimientos y Importar ofrecen
+  «Vincular como 1 traspaso (A → B)». Se junta en un solo traspaso sin alterar los saldos, y volver
+  a importar cualquiera de las dos cartolas no lo duplica. Se puede deshacer o separar.
+- **Recurrentes** (`⌘7`). Detecta los cobros que se repiten cada mes en tu historial confirmado y
+  muestra el compromiso mensual, la proyección anual, el próximo cobro de cada uno y su historial.
+  Puedes descartar uno o marcar a mano un gasto como recurrente.
+- **Bienvenida con primeros pasos.** Un archivo vacío te deja elegir tus cuentas (Santander,
+  BancoEstado u otra) y te lleva a importar tu primera cartola.
+- **Atajos a la vista.** Lista completa en el menú Ayuda → «Atajos de teclado» (también `?` o
+  `⌘/`), `⌘I` para importar y `⌘7` para Recurrentes. Los menús Archivo e Ir muestran cada uno.
+- **Avisos con «Deshacer»** al vincular o marcar un gasto como recurrente.
 - **Nuevo Resumen.** Patrimonio neto, disponible, deuda en tarjetas (con su cupo utilizado) y
   balance del mes comparado con el anterior; flujo de caja de 6 meses, categorías del mes que
   abren Movimientos, y una bandeja con lo que falta revisar y el estado de conciliación de cada
@@ -57,6 +70,10 @@ Cambios que se notan al usar Sigma. Formato:
 - Las listas muestran la categoría de cada movimiento; el punto ámbar ahora significa «por
   revisar».
 - ⌘N abre el registro rápido en lugar de ir al formulario de Resumen.
+- Los diálogos mantienen el foco dentro, se cierran con Escape solo de a uno y devuelven el foco
+  a donde estabas. Con «reducir movimiento» activado en macOS, ya no hay animaciones ni
+  desplazamiento suave.
+- Importar habla de «deshacer la importación» en vez de «lote».
 
 ## [1.6.0] - 2026-10-26
 
@@ -249,7 +266,7 @@ pasa a ser una aplicación de escritorio simple, en español.
 ## [0.3.5] - 2026-05-30
 
 ### Added
-- Web design guidelines: Added [design-guidelines.md](file:///Users/fzunigam/dev/personal/sigma/docs/conventions/design-guidelines.md) in the conventions directory and updated [AGENTS.md](file:///Users/fzunigam/dev/personal/sigma/AGENTS.md) to ensure all future web interface additions or changes adhere to these brand and tech guidelines.
+- Web design guidelines: Added [design-guidelines.md](docs/conventions/design-guidelines.md) in the conventions directory and updated [AGENTS.md](AGENTS.md) to ensure all future web interface additions or changes adhere to these brand and tech guidelines.
 - Web Dashboard "Marked" column: Added a column to the Chronological Activity table indicating if the transaction is marked for the next render cycle, placed directly after the Account column.
 - Backend API transaction status: Included the `marked` status attribute in the `/api/v1/transactions` API response for movements and transfers.
 - Movements Log Page: Added a "Movements" page to the web interface allowing filtering and auditing of all financial transactions (expenses, incomes, and transfers) by year and month. The page defaults to displaying the previous month's movements.

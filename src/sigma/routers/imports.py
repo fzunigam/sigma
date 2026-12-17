@@ -22,11 +22,13 @@ class CommitRow(BaseModel):
     amount: int = Field(..., gt=0)
     raw_description: str = ""
     description: str
-    action: str = Field(default="import", pattern="^(import|skip|link_manual)$")
+    action: str = Field(default="import", pattern="^(import|skip|link_manual|link_transfer)$")
     category_id: str | None = None
     transfer_account_id: str | None = None
     auto_confirm: bool = False
     manual_movement_id: str | None = None
+    counterpart_type: str | None = Field(default=None, pattern="^(movement|transfer)$")
+    counterpart_id: str | None = None
 
 
 class ImportCommitPayload(BaseModel):

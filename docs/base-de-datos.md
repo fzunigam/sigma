@@ -102,7 +102,12 @@ transfers(
     amount INT CHECK (amount > 0), description DEFAULT '',
     notes DEFAULT '', review_status DEFAULT 'confirmed',
     import_batch_id → import_batches NULL, import_hash,
+    secondary_import_hash, linked INT DEFAULT 0,
     date, created_at, deleted_at)
+
+recurring_marks(
+    key TEXT PK, status CHECK IN ('confirmed','dismissed'),
+    label, created_at)
 
 reconciliations(
     id TEXT PK, net_amount INT, movement_count INT, date, created_at,
@@ -183,6 +188,19 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 5 | Sigma 2.0: tabla `categories`; `movements.category_id`, `raw_description`, `notes` y `review_status`; `transfers.notes` y `review_status`. Lo que estaba pendiente pasa a «por revisar» y no se inventan categorías. El paso es idempotente (revisa si cada columna ya existe) |
 | 6 | Sigma 2.0 Fase 2: tablas `import_batches` y `rules`; `import_batch_id` e `import_hash` (con índice único parcial sobre filas activas) en `movements` y `transfers`; `accounts.institution` para autodetectar cuentas al importar |
 | 7 | Sigma 2.0 Fase 3: `reconciliations.account_id`, `statement_balance`, `calculated_balance`, `difference` y `notes`, todas opcionales para no tocar las conciliaciones 1.x; índices sobre `reconciliations(account_id, date)` y `movements(reconciliation_id)`. Idempotente |
+| 8 | Sigma 2.0 Fase 4: `transfers.secondary_import_hash` (índice único parcial) y `transfers.linked`; tabla `recurring_marks`. Idempotente |
+
+Los pasos 5 a 8 son idempotentes: revisan si cada columna u objeto ya existe antes de crearlo.
+
+### Traspasos vinculados
+
+Un traspaso con `linked = 1` nació de juntar dos movimientos sueltos de cuentas distintas (el
+gasto en una y el ingreso en la otra), no de registrarlo como traspaso. Conserva **los dos hashes
+de importación**: `import_hash` el del lado que sale y `secondary_import_hash` el del lado que
+entra, ambos con índice único parcial. Así, volver a importar cualquiera de las dos cartolas
+reconoce la fila como ya importada. Al separarlo se recrean los dos movimientos, por revisar y
+con sus hashes. Los traspasos vinculados tienen `import_batch_id` vacío: «Deshacer importación»
+no los toca.
 
 ## Migración desde la versión anterior
 

@@ -22,6 +22,7 @@ import type {
   ReconciliationPreview,
   ReportRange,
   ReviewStatus,
+  RecurringReport,
   Rule,
   RuleInput,
   RuleMatchField,
@@ -29,72 +30,12 @@ import type {
   RuleTestResult,
   Summary,
   TransferEdit,
+  TransferSuggestion,
   UpdateStatus,
 } from './types';
+import { ApiError, patch, post, put, queryString, remove, request } from './http';
 
-/**
- * The backend answers errors as `{ detail: "..." }` with a message already
- * written for the person reading it, so it is surfaced unchanged.
- */
-export class ApiError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.status = status;
-  }
-}
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
-  try {
-    const isForm = init?.body instanceof FormData;
-    response = await fetch(path, {
-      ...init,
-      headers: init?.body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
-    });
-  } catch {
-    throw new ApiError('No se pudo conectar con Sigma. Reinicia la aplicación.', 0);
-  }
-
-  if (response.status === 204) return undefined as T;
-
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new ApiError(readDetail(body) ?? 'Ocurrió un error inesperado.', response.status);
-  }
-  return body as T;
-}
-
-/** FastAPI reports validation failures as a list; take the first message. */
-function readDetail(body: unknown): string | null {
-  if (!body || typeof body !== 'object') return null;
-  const detail = (body as { detail?: unknown }).detail;
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail) && detail.length > 0) {
-    const first = detail[0] as { msg?: string };
-    return first.msg ?? null;
-  }
-  return null;
-}
-
-function queryString(params: object): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '' || value === false) continue;
-    query.set(key, String(value));
-  }
-  const text = query.toString();
-  return text ? `?${text}` : '';
-}
-
-const post = <T,>(path: string, body?: unknown) =>
-  request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
-const put = <T,>(path: string, body: unknown) =>
-  request<T>(path, { method: 'PUT', body: JSON.stringify(body) });
-const patch = <T,>(path: string, body: unknown) =>
-  request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
-const remove = (path: string) => request<void>(path, { method: 'DELETE' });
+export { ApiError };
 
 export const api = {
   // Database file
@@ -114,7 +55,6 @@ export const api = {
     request<Summary>(`/api/summary${month ? `?month=${month}` : ''}`),
 
   // Accounts
-  accounts: () => request<Account[]>('/api/accounts'),
   createAccount: (payload: {
     id: string;
     name: string;
@@ -127,8 +67,6 @@ export const api = {
     id: string,
     payload: { name?: string; credit_limit?: number; institution?: string },
   ) => patch<Account>(`/api/accounts/${encodeURIComponent(id)}`, payload),
-  renameAccountId: (id: string, newId: string) =>
-    put<Account>(`/api/accounts/${encodeURIComponent(id)}/id`, { id: newId }),
   deleteAccount: (id: string) => remove(`/api/accounts/${encodeURIComponent(id)}`),
 
   // Categories
@@ -161,8 +99,6 @@ export const api = {
   }) => post<Activity>('/api/movements', payload),
   updateMovement: (id: string, payload: MovementEdit) =>
     patch<Activity>(`/api/movements/${id}`, payload),
-  setMovementPending: (id: string, pending: boolean) =>
-    put<Activity>(`/api/movements/${id}/pending`, { pending }),
   setMovementReview: (id: string, review_status: ReviewStatus) =>
     put<Activity>(`/api/movements/${id}/review`, { review_status }),
   setTransferReview: (id: string, review_status: ReviewStatus) =>
@@ -188,6 +124,22 @@ export const api = {
   updateTransfer: (id: string, payload: TransferEdit) =>
     patch<Activity>(`/api/transfers/${id}`, payload),
   deleteTransfer: (id: string) => remove(`/api/transfers/${id}`),
+  transferSuggestions: () => request<TransferSuggestion[]>('/api/transfers/suggestions'),
+  /** Fold a charge and a deposit — or a transfer and the movement repeating it — into one. */
+  linkTransfer: (
+    payload: { expense_id: string; income_id: string } | { transfer_id: string; movement_id: string },
+  ) => post<{ id: string }>('/api/transfers/link', payload),
+  unlinkTransfer: (id: string) =>
+    post<{ expense_id: string; income_id: string }>(`/api/transfers/${id}/unlink`),
+
+  // Recurring expenses
+  recurring: () => request<RecurringReport>('/api/recurring'),
+  markRecurring: (payload: {
+    status: 'confirmed' | 'dismissed';
+    key?: string;
+    description?: string;
+  }) => post<{ key: string }>('/api/recurring/marks', payload),
+  clearRecurringMark: (key: string) => remove(`/api/recurring/marks${queryString({ key })}`),
 
   // Reconciliations
   reconciliations: (params: { account_id?: string; limit?: number } = {}) =>
@@ -239,7 +191,6 @@ export const api = {
     kind_filter?: MovementKind | null;
     sample_text?: string;
   }) => post<RuleTestResult>('/api/rules/test', payload),
-  ruleMatches: (id: string) => request<RuleTestResult>(`/api/rules/${id}/matches`),
   applyRule: (id: string) =>
     post<{ updated: number; converted_to_transfers: number }>(`/api/rules/${id}/apply`),
 
@@ -271,6 +222,8 @@ export const api = {
       transfer_account_id?: string | null;
       auto_confirm?: boolean;
       manual_movement_id?: string | null;
+      counterpart_type?: 'movement' | 'transfer' | null;
+      counterpart_id?: string | null;
     }[];
   }) => post<ImportBatch>('/api/imports/commit', payload),
   undoImport: (batchId: string) =>

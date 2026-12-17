@@ -45,7 +45,8 @@ SELECT
     c.name          AS category_name,
     c.color         AS category_color,
     m.notes         AS notes,
-    m.created_at    AS created_at
+    m.created_at    AS created_at,
+    0               AS linked
 FROM movements m
 JOIN accounts a ON a.id = m.account_id
 LEFT JOIN categories c ON c.id = m.category_id
@@ -72,7 +73,8 @@ SELECT
     NULL            AS category_name,
     NULL            AS category_color,
     t.notes         AS notes,
-    t.created_at    AS created_at
+    t.created_at    AS created_at,
+    t.linked        AS linked
 FROM transfers t
 JOIN accounts f ON f.id = t.from_account
 JOIN accounts d ON d.id = t.to_account

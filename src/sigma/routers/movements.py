@@ -44,10 +44,6 @@ class MovementUpdate(BaseModel):
     review_status: str | None = Field(default=None, pattern=REVIEW)
 
 
-class MovementPending(BaseModel):
-    pending: bool
-
-
 class ReviewPayload(BaseModel):
     review_status: str = Field(..., pattern=REVIEW)
 
@@ -167,13 +163,6 @@ def update_movement(movement_id: str, payload: MovementUpdate) -> dict[str, Any]
         database.require_current(),
         movement_id,
         **payload.model_dump(exclude_unset=True),
-    )
-
-
-@router.put("/api/movements/{movement_id}/pending")
-def set_movement_pending(movement_id: str, payload: MovementPending) -> dict[str, Any]:
-    return movements.set_movement_pending(
-        database.require_current(), movement_id, payload.pending
     )
 
 

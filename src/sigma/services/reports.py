@@ -49,13 +49,6 @@ def month_bounds(month: str) -> tuple[str, str]:
     return f"{month}-01", f"{month}-{calendar.monthrange(year, number)[1]:02d}"
 
 
-def _parse_day(text: str, label: str) -> date:
-    try:
-        return date.fromisoformat(text)
-    except ValueError as exc:
-        raise ValidationError(f"La fecha «{label}» no es válida.") from exc
-
-
 def _months_between(first: str, last: str) -> list[str]:
     months = [first]
     while months[-1] < last:

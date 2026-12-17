@@ -71,8 +71,8 @@ def test_movements_are_pending_by_default(db: Path, wallet):
 
 def test_pending_flag_can_be_toggled(db: Path, wallet):
     movement = movements.create_movement(db, "expense", 1_000, "Café", "wallet")
-    assert movements.set_movement_pending(db, movement["id"], False)["pending"] == 0
-    assert movements.set_movement_pending(db, movement["id"], True)["pending"] == 1
+    assert movements.set_movement_review(db, movement["id"], "confirmed")["pending"] == 0
+    assert movements.set_movement_review(db, movement["id"], "to_review")["pending"] == 1
 
 
 def test_delete_reverses_the_balance_change(db: Path, wallet, card):
@@ -323,7 +323,7 @@ def test_review_status_and_pending_stay_in_step(db: Path, wallet: dict):
     legacy = movements.create_movement(db, "expense", 1_000, "C", wallet["id"], pending=False)
     assert legacy["review_status"] == "confirmed"
 
-    flipped = movements.set_movement_pending(db, legacy["id"], True)
+    flipped = movements.set_movement_review(db, legacy["id"], "to_review")
     assert (flipped["pending"], flipped["review_status"]) == (1, "to_review")
 
     back = movements.set_movement_review(db, legacy["id"], "confirmed")

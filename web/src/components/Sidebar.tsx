@@ -4,6 +4,7 @@ import {
   LayoutGrid,
   Moon,
   Plus,
+  Repeat,
   Settings,
   Sparkles,
   Sun,
@@ -23,6 +24,7 @@ export type View =
   | 'reportes'
   | 'importar'
   | 'reglas'
+  | 'recurrentes'
   | 'ajustes';
 
 type NavItem = { id: View; label: string; icon: typeof LayoutGrid; key: string };
@@ -38,6 +40,7 @@ const NAV_MAIN: NavItem[] = [
 const NAV_AUTOMATION: NavItem[] = [
   { id: 'importar', label: 'Importar', icon: Upload, key: '5' },
   { id: 'reglas', label: 'Reglas', icon: Sparkles, key: '6' },
+  { id: 'recurrentes', label: 'Recurrentes', icon: Repeat, key: '7' },
 ];
 
 const NAV_SYSTEM: NavItem[] = [{ id: 'ajustes', label: 'Ajustes', icon: Settings, key: ',' }];
