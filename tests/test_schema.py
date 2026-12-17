@@ -157,9 +157,9 @@ def test_migration_maps_marks_to_pending(legacy_db: Path, tmp_path: Path):
     target = tmp_path / "nueva.db"
     migrate_legacy_database(legacy_db, target)
 
-    assert reconciliations.pending_summary(db_path := target) == {"net": -30_000, "count": 1}
-    assert [row["description"] for row in reconciliations.list_pending(db_path)] == [
-        "Supermercado"
+    waiting = movements.list_activity(target, review_status="to_review")
+    assert [(row["description"], row["kind"], row["amount"]) for row in waiting] == [
+        ("Supermercado", "expense", 30_000)
     ]
 
 
@@ -374,9 +374,18 @@ def test_an_empty_investment_account_is_archived_as_debit(tmp_path: Path):
 def test_an_investment_account_holding_pesos_stays_visible(tmp_path: Path):
     path = tmp_path / "con-inversiones.db"
     make_version_3_database(path)
-    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=10_000)
+    with transaction(path) as conn:
+        conn.execute(
+            "INSERT INTO accounts (id, name, kind, balance, created_at)"
+            " VALUES ('wallet', 'Efectivo', 'debit', 10000, '2026-08-03T18:16:25')"
+        )
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+            " pending, created_at) VALUES ('m1', 'expense', 2000, 'Café', 'wallet',"
+            " '2026-08-04', 1, '2026-08-04T10:00:00')"
+        )
+        conn.execute("UPDATE accounts SET balance = 8000 WHERE id = 'wallet'")
     add_investment_account(path, "fintual", 50_000)
-    movements.create_movement(path, "expense", 2_000, "Café", "wallet")
 
     schema.upgrade_database(path)
 
@@ -392,5 +401,428 @@ def test_upgrading_a_1_0_file_skips_the_investment_steps(tmp_path: Path):
     make_version_1_database(path)
     accounts.create_account(path, "wallet", "Efectivo", "debit", balance=10_000)
 
-    assert schema.upgrade_database(path) == 4
+    assert schema.upgrade_database(path) == schema.SCHEMA_VERSION
     assert accounts.get_account(path, "wallet")["deleted_at"] is None
+
+
+# --- Version 5: categories, notes and review status -------------------------
+
+V4_MOVEMENTS = """
+CREATE TABLE movements (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    description TEXT NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    date TEXT NOT NULL,
+    pending INTEGER NOT NULL DEFAULT 1,
+    reconciliation_id TEXT REFERENCES reconciliations(id),
+    created_at TEXT NOT NULL,
+    deleted_at TEXT)
+"""
+V4_TRANSFERS = """
+CREATE TABLE transfers (
+    id TEXT PRIMARY KEY,
+    from_account TEXT NOT NULL REFERENCES accounts(id),
+    to_account TEXT NOT NULL REFERENCES accounts(id),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    description TEXT NOT NULL DEFAULT '',
+    date TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT)
+"""
+
+
+def make_version_4_database(path: Path) -> None:
+    """A file as Sigma 1.6.0 left it: no categories, notes or review status."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        for idx in (
+            "idx_movements_category",
+            "idx_movements_review",
+            "idx_movements_import_hash",
+            "idx_transfers_import_hash",
+            "idx_movements_import_batch",
+            "idx_transfers_import_batch",
+        ):
+            conn.execute(f"DROP INDEX IF EXISTS {idx}")
+        for table, ddl in (("movements", V4_MOVEMENTS), ("transfers", V4_TRANSFERS)):
+            conn.execute("DROP TABLE " + table)
+            conn.execute(ddl)
+        conn.execute("DROP TABLE IF EXISTS rules")
+        conn.execute("DROP TABLE IF EXISTS import_batches")
+        conn.execute("DROP TABLE categories")
+        conn.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
+
+
+def seed_v4_rows(path: Path) -> None:
+    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=50_000)
+    accounts.create_account(path, "bank", "Banco", "debit")
+    with transaction(path) as conn:
+        for id_, pending in (("m1", 1), ("m2", 0)):
+            conn.execute(
+                "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+                " pending, created_at) VALUES (?, 'expense', 1000, 'Café', 'wallet',"
+                " '2026-12-01', ?, '2026-12-01T10:00:00')",
+                (id_, pending),
+            )
+        conn.execute(
+            "INSERT INTO transfers (id, from_account, to_account, amount, date, created_at)"
+            " VALUES ('t1', 'wallet', 'bank', 500, '2026-12-02', '2026-12-02T10:00:00')"
+        )
+
+
+def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
+    from sigma.db import categories
+
+    assert schema.schema_version(db) == SCHEMA_VERSION == 8
+    names = [c["name"] for c in categories.list_categories(db)]
+    assert "Supermercado" in names and "Sueldo" in names
+
+
+def test_upgrading_a_v4_file_adds_the_new_columns(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    assert schema.schema_version(path) == 4
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+    with transaction(path) as conn:
+        movement_cols = {r["name"] for r in conn.execute("PRAGMA table_info(movements)")}
+        transfer_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transfers)")}
+        assert "categories" in schema._table_names(conn)
+    assert {"category_id", "raw_description", "notes", "review_status"} <= movement_cols
+    assert {"notes", "review_status"} <= transfer_cols
+
+
+def test_upgrading_a_v4_file_maps_pending_to_review_status(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    by_id = {a["id"]: a for a in movements.list_activity(path)}
+    assert by_id["m1"]["review_status"] == "to_review"
+    assert by_id["m2"]["review_status"] == "confirmed"
+    assert by_id["t1"]["review_status"] == "confirmed"
+    assert by_id["m1"]["category_id"] is None
+    assert by_id["m1"]["notes"] == ""
+
+
+def test_upgrading_a_v4_file_copies_the_description_to_raw_description(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    assert movements.get_movement(path, "m1")["raw_description"] == "Café"
+
+
+def test_upgrading_a_v4_file_does_not_invent_categories(tmp_path: Path):
+    from sigma.db import categories
+
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    assert categories.list_categories(path) == []
+    # ...but they can be offered afterwards, once, without overwriting anything.
+    assert categories.seed_defaults(path) > 0
+    assert categories.seed_defaults(path) == 0
+
+
+def test_upgrading_a_v4_file_keeps_balances_and_foreign_keys(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    assert accounts.get_account(path, "wallet")["balance"] == 50_000
+    with transaction(path) as conn:
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE movements SET review_status = 'nope' WHERE id = 'm1'")
+
+
+def test_upgrading_a_v4_file_twice_does_nothing(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    schema.upgrade_database(path)
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+
+# --- Version 6: imports, rules and account institution ---------------------
+
+
+def make_version_5_database(path: Path) -> None:
+    """A file as Sigma 2.0 phase 1 left it: no import_batches, rules or institution."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        for idx in (
+            "idx_movements_import_hash",
+            "idx_transfers_import_hash",
+            "idx_movements_import_batch",
+            "idx_transfers_import_batch",
+        ):
+            conn.execute(f"DROP INDEX IF EXISTS {idx}")
+        conn.execute("DROP TABLE IF EXISTS rules")
+        conn.execute("DROP TABLE IF EXISTS import_batches")
+        conn.execute(
+            "CREATE TABLE accounts_v5 ("
+            " id TEXT PRIMARY KEY, name TEXT NOT NULL,"
+            " kind TEXT NOT NULL CHECK (kind IN ('debit', 'credit')),"
+            " balance INTEGER NOT NULL DEFAULT 0, credit_limit INTEGER NOT NULL DEFAULT 0,"
+            " created_at TEXT NOT NULL, deleted_at TEXT)"
+        )
+        conn.execute("DROP TABLE accounts")
+        conn.execute("ALTER TABLE accounts_v5 RENAME TO accounts")
+        conn.execute(
+            "CREATE TABLE movements_v5 ("
+            " id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),"
+            " amount INTEGER NOT NULL CHECK (amount > 0), description TEXT NOT NULL,"
+            " account_id TEXT NOT NULL REFERENCES accounts(id), date TEXT NOT NULL,"
+            " pending INTEGER NOT NULL DEFAULT 1,"
+            " reconciliation_id TEXT REFERENCES reconciliations(id),"
+            " created_at TEXT NOT NULL, deleted_at TEXT,"
+            " category_id TEXT REFERENCES categories(id),"
+            " raw_description TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',"
+            " review_status TEXT NOT NULL DEFAULT 'confirmed'"
+            " CHECK (review_status IN ('to_review', 'confirmed')))"
+        )
+        conn.execute("DROP TABLE movements")
+        conn.execute("ALTER TABLE movements_v5 RENAME TO movements")
+        conn.execute(
+            "CREATE TABLE transfers_v5 ("
+            " id TEXT PRIMARY KEY, from_account TEXT NOT NULL REFERENCES accounts(id),"
+            " to_account TEXT NOT NULL REFERENCES accounts(id),"
+            " amount INTEGER NOT NULL CHECK (amount > 0),"
+            " description TEXT NOT NULL DEFAULT '', date TEXT NOT NULL,"
+            " created_at TEXT NOT NULL, deleted_at TEXT,"
+            " notes TEXT NOT NULL DEFAULT '',"
+            " review_status TEXT NOT NULL DEFAULT 'confirmed'"
+            " CHECK (review_status IN ('to_review', 'confirmed')))"
+        )
+        conn.execute("DROP TABLE transfers")
+        conn.execute("ALTER TABLE transfers_v5 RENAME TO transfers")
+        conn.execute("UPDATE meta SET value = '5' WHERE key = 'schema_version'")
+
+
+def test_upgrading_a_v5_file_adds_imports_rules_and_institution(tmp_path: Path):
+    path = tmp_path / "v5.db"
+    make_version_5_database(path)
+    assert schema.schema_version(path) == 5
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+    with transaction(path) as conn:
+        tables = schema._table_names(conn)
+        assert {"import_batches", "rules"} <= tables
+        acc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(accounts)")}
+        mov_cols = {r["name"] for r in conn.execute("PRAGMA table_info(movements)")}
+        trf_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transfers)")}
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert "institution" in acc_cols
+    assert {"import_batch_id", "import_hash"} <= mov_cols
+    assert {"import_batch_id", "import_hash"} <= trf_cols
+
+
+def test_import_hash_partial_unique_index_allows_soft_deleted_reimport(db: Path):
+    accounts.create_account(db, "cta", "Cuenta", "debit", balance=100_000)
+    with transaction(db) as conn:
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+            " created_at, import_hash)"
+            " VALUES ('m1', 'expense', 1000, 'Café', 'cta', '2026-12-01', 'ts1', 'hash-abc')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+                " created_at, import_hash)"
+                " VALUES ('m2', 'expense', 1000, 'Café', 'cta', '2026-12-01', 'ts2', 'hash-abc')"
+            )
+        # Soft-deleting m1 frees the hash for a re-import.
+        conn.execute("UPDATE movements SET deleted_at = 'ts-del' WHERE id = 'm1'")
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+            " created_at, import_hash)"
+            " VALUES ('m3', 'expense', 1000, 'Café', 'cta', '2026-12-01', 'ts3', 'hash-abc')"
+        )
+
+
+# --- Version 7: reconciliation per account ----------------------------------------
+
+
+def make_version_6_database(path: Path) -> None:
+    """A file as Sigma 2.0 phase 2 left it: global reconciliations without balances."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("DROP INDEX IF EXISTS idx_reconciliations_account")
+        conn.execute("DROP INDEX IF EXISTS idx_movements_reconciliation")
+        conn.execute("DROP TABLE reconciliations")
+        conn.execute(
+            "CREATE TABLE reconciliations ("
+            " id TEXT PRIMARY KEY, net_amount INTEGER NOT NULL,"
+            " movement_count INTEGER NOT NULL DEFAULT 0, date TEXT NOT NULL,"
+            " created_at TEXT NOT NULL)"
+        )
+        conn.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
+
+
+def seed_v6_history(path: Path) -> None:
+    """Two 1.x reconciliations: one that closed a movement and one migrated empty."""
+    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=90_000)
+    with transaction(path) as conn:
+        conn.execute(
+            "INSERT INTO reconciliations (id, net_amount, movement_count, date, created_at)"
+            " VALUES ('r1', -10000, 1, '2026-11-30', '2026-11-30T10:00:00'),"
+            "        ('r0', 5000, 0, '2026-10-31', '2026-10-31T10:00:00')"
+        )
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date, pending,"
+            " reconciliation_id, created_at, review_status) VALUES"
+            " ('m1', 'expense', 10000, 'Arriendo', 'wallet', '2026-11-20', 0, 'r1',"
+            " '2026-11-20T10:00:00', 'confirmed')"
+        )
+
+
+def test_upgrading_a_v6_file_adds_the_reconciliation_columns(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    assert schema.schema_version(path) == 6
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+    with transaction(path) as conn:
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(reconciliations)")}
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(reconciliations)")}
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    added = {"account_id", "statement_balance", "calculated_balance", "difference", "notes"}
+    assert added <= columns
+    assert "idx_reconciliations_account" in indexes
+
+
+def test_upgrading_a_v6_file_keeps_the_1x_reconciliations_intact(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    seed_v6_history(path)
+
+    schema.upgrade_database(path)
+
+    by_id = {r["id"]: r for r in reconciliations.list_reconciliations(path)}
+    assert set(by_id) == {"r1", "r0"}
+    assert (by_id["r1"]["net_amount"], by_id["r1"]["movement_count"]) == (-10_000, 1)
+    assert by_id["r1"]["date"] == "2026-11-30"
+    for old in by_id.values():
+        assert old["account_id"] is None
+        assert old["statement_balance"] is None
+        assert old["calculated_balance"] is None
+        assert old["difference"] is None
+        assert old["notes"] == ""
+    closed = reconciliations.reconciliation_movements(path, "r1")
+    assert [row["description"] for row in closed] == ["Arriendo"]
+    assert accounts.get_account(path, "wallet")["balance"] == 90_000
+
+
+def test_a_v6_file_can_run_an_account_reconciliation_after_upgrading(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    seed_v6_history(path)
+    schema.upgrade_database(path)
+
+    result = reconciliations.run_reconciliation(path, "wallet", 90_000, "2026-12-01")
+
+    assert result["difference"] == 0
+    assert len(reconciliations.list_reconciliations(path)) == 3
+    assert reconciliations.last_reconciled(path) == {"wallet": "2026-12-01"}
+
+
+def test_upgrading_a_v6_file_twice_does_nothing(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    schema.upgrade_database(path)
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+
+def test_the_upgrade_to_v7_tolerates_columns_that_are_already_there(db: Path):
+    with transaction(db) as conn:
+        conn.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
+
+    assert schema.upgrade_database(db) == SCHEMA_VERSION
+
+
+# --- Version 8: linked transfers and recurring verdicts -----------------------------
+
+
+def make_version_7_database(path: Path) -> None:
+    """A file as Sigma 2.0 phase 3 left it: one import hash per transfer, no verdicts."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("DROP INDEX IF EXISTS idx_transfers_secondary_hash")
+        conn.execute("ALTER TABLE transfers DROP COLUMN secondary_import_hash")
+        conn.execute("ALTER TABLE transfers DROP COLUMN linked")
+        conn.execute("DROP TABLE recurring_marks")
+        conn.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+
+
+def test_upgrading_a_v7_file_adds_the_second_hash_and_the_verdicts(tmp_path: Path):
+    path = tmp_path / "v7.db"
+    make_version_7_database(path)
+    assert schema.schema_version(path) == 7
+
+    assert schema.upgrade_database(path) == 8
+
+    with transaction(path) as conn:
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(transfers)")}
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(transfers)")}
+        tables = schema._table_names(conn)
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert {"secondary_import_hash", "linked"} <= columns
+    assert "idx_transfers_secondary_hash" in indexes
+    assert "recurring_marks" in tables
+
+
+def test_upgrading_a_v7_file_keeps_transfers_and_balances(tmp_path: Path):
+    path = tmp_path / "v7.db"
+    make_version_7_database(path)
+    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=50_000)
+    accounts.create_account(path, "bank", "Banco", "debit")
+    transfers.create_transfer(path, "wallet", "bank", 20_000, description="Ahorro")
+
+    schema.upgrade_database(path)
+
+    [row] = [r for r in movements.list_activity(path) if r["record"] == "transfer"]
+    assert (row["amount"], row["description"]) == (20_000, "Ahorro")
+    assert accounts.get_account(path, "wallet")["balance"] == 30_000
+    assert accounts.get_account(path, "bank")["balance"] == 20_000
+
+
+def test_the_upgrade_to_v8_tolerates_objects_that_are_already_there(db: Path):
+    with transaction(db) as conn:
+        conn.execute("UPDATE meta SET value = '7' WHERE key = 'schema_version'")
+
+    assert schema.upgrade_database(db) == SCHEMA_VERSION
+
+
+def test_a_secondary_import_hash_is_unique_among_live_transfers(db: Path):
+    accounts.create_account(db, "a", "A", "debit", balance=100_000)
+    accounts.create_account(db, "b", "B", "debit")
+    with transaction(db) as conn:
+        for number in (1, 2):
+            conn.execute(
+                "INSERT INTO transfers (id, from_account, to_account, amount, date, created_at,"
+                " secondary_import_hash) VALUES (?, 'a', 'b', 100, '2026-12-01', 'ts', ?)",
+                (f"t{number}", "hash-x" if number == 1 else "hash-y"),
+            )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE transfers SET secondary_import_hash = 'hash-x' WHERE id = 't2'")
+        conn.execute("UPDATE transfers SET deleted_at = 'ts' WHERE id = 't1'")
+        conn.execute("UPDATE transfers SET secondary_import_hash = 'hash-x' WHERE id = 't2'")

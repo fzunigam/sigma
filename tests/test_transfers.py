@@ -155,3 +155,25 @@ def test_edit_cannot_move_a_transfer_onto_a_deleted_account(db: Path, wallet):
 
     with pytest.raises(ValidationError, match="eliminada"):
         transfers.update_transfer(db, transfer["id"], to_account="old")
+
+
+def test_a_transfer_carries_notes_and_review_status(db, wallet):
+    bank = accounts.create_account(db, "bank", "Banco", "debit")
+    created = transfers.create_transfer(
+        db, wallet["id"], bank["id"], 5_000, notes=" pago de diciembre ", review_status="to_review"
+    )
+    assert created["notes"] == "pago de diciembre"
+    assert created["review_status"] == "to_review"
+
+    confirmed = transfers.set_transfer_review(db, created["id"], "confirmed")
+    assert confirmed["review_status"] == "confirmed"
+
+    edited = transfers.update_transfer(db, created["id"], notes="otra nota")
+    assert edited["notes"] == "otra nota" and edited["review_status"] == "confirmed"
+
+
+def test_transfer_review_status_is_validated(db, wallet):
+    bank = accounts.create_account(db, "bank", "Banco", "debit")
+    created = transfers.create_transfer(db, wallet["id"], bank["id"], 5_000)
+    with pytest.raises(ValidationError):
+        transfers.set_transfer_review(db, created["id"], "maybe")

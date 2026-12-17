@@ -5,9 +5,9 @@ aquí, cámbialo también en `web/src/styles.css`.
 
 ## Principios
 
-**Registrar es lo importante.** El formulario de registro está siempre visible en Resumen, nunca
-detrás de un botón. Necesita dos campos para funcionar: monto y descripción. Todo lo demás tiene
-un valor por defecto razonable.
+**Registrar es lo importante.** Está a un gesto de cualquier pantalla: `+ Nuevo` o `⌘N`. Necesita
+dos campos para funcionar: monto y descripción. Todo lo demás tiene un valor por defecto
+razonable. Resumen es para leer, no para llenar: no tiene formulario.
 
 **Lenguaje llano.** "Gasto", "Saldo disponible", "Conciliar". Nada de "Verification Node",
 "Chronological Activity" ni "Ledger". Si una etiqueta necesita explicación, está mal escrita.
@@ -32,14 +32,21 @@ del ícono de la app. No uses grises puros ni otro tono para fondos, bordes o te
 
 | Token | Para qué |
 |---|---|
-| `--canvas` | Fondo de la ventana |
-| `--surface` / `--surface-hover` | Tarjetas y su estado al pasar el cursor |
+| `--sidebar` / `--canvas` | Barra lateral y fondo de la ventana |
+| `--surface` / `--surface-hover` | Tarjetas, panel de la lista y su estado al pasar el cursor |
+| `--surface-raised` | El inspector: la capa más cercana |
+| `--field` / `--field-line` | Campos de formulario: siempre enmarcados, un poco más hundidos que su panel |
+| `--cat-*` | Siete tonos de categoría (grafito, azul, celeste, índigo, violeta, magenta, arena); nunca verde, rojo ni ámbar |
 | `--line` / `--line-strong` | Bordes de un pelo, y su versión de énfasis |
 | `--text` / `--text-muted` / `--text-subtle` | Los tres niveles de texto, y son suficientes |
 | `--accent` / `--accent-soft` | La única acción destacada por pantalla |
-| `--positive` / `--negative` | Exclusivamente el signo del dinero |
-| `--caution` | Advertencias (bloqueo del archivo, pendiente de conciliar) |
+| `--positive` / `--negative` | Exclusivamente el signo del dinero. Los gráficos **no** los usan |
+| `--caution` | Advertencias (bloqueo del archivo) y el punto de «por revisar» |
 | `--brand-ink-top` / `--brand-ink-bottom` / `--brand-mark` | Solo el logo; iguales en los dos temas |
+
+Las superficies van escalonadas: barra lateral < lienzo < lista < inspector, cada una un paso más
+cerca de ti. Los paneles grandes (`--radius-panel`) llevan sombra (`--shadow-panel`). La fila de una
+lista mide 46 px.
 
 Hay tema oscuro y claro; el oscuro es el que viene por defecto. El tema se aplica con
 `data-theme` en `<html>` y se guarda en los ajustes de la aplicación.
@@ -80,15 +87,114 @@ cerrado (`tracking-tight`). No hay lema, otra fuente ni versión del nombre en m
 - Si cambia el dibujo, se cambia en `assets/logo.svg` y en `Logo.tsx` a la vez: son el mismo
   trazo.
 
+## Estructura de la ventana
+
+**Barra lateral:** logo, **Saldos** en vivo (un clic filtra Movimientos por esa cuenta; `+` crea una
+cuenta; los saldos son texto neutro, nunca verde ni rojo), navegación (Resumen, Movimientos con una
+insignia de «por revisar», Cuentas, sección Automatización con Importar, Reglas y Recurrentes, y Ajustes) y, al
+pie, el nombre del `.db`, la versión y el tema. Navegación: Resumen `⌘1`, Movimientos `⌘2`,
+Cuentas `⌘3`, Reportes `⌘4`, Importar `⌘5` (también `⌘I`), Reglas `⌘6`, Recurrentes `⌘7`, Ajustes `⌘,`. La conciliación no tiene entrada propia:
+se abre desde Cuentas o desde Resumen y deja *Cuentas* iluminada.
+
+**Barra superior:** el buscador-paleta (`⌘K`) y `+ Nuevo` (`⌘N`). La paleta salta de vista, filtra
+Movimientos por cuenta o categoría, busca texto y abre un registro nuevo.
+
+**Registro rápido (`⌘N`):** un diálogo con monto, fecha, descripción, cuenta, categoría opcional y
+notas, para Gasto, Ingreso o Traspaso. Lo que se registra ahí queda confirmado.
+
+## Movimientos (maestro-detalle)
+
+Encabezado con mes o rango, pestañas con contador (Todos, Gastos, Ingresos, Traspasos, Por revisar,
+Sin categoría), búsqueda y filtros (cuenta, categoría, orden). A la izquierda la lista agrupada por
+día con el neto de cada uno; a la derecha el **inspector**, que guarda cada campo al salir de él y
+cuyo botón *Confirmar* (`↵`) marca la fila como revisada y pasa a la siguiente pendiente. Al pie,
+los atajos y los totales del filtro activo.
+
+| Tecla | Acción |
+|---|---|
+| `J` / `K` (o flechas) | Moverse por la lista |
+| `Espacio` | Marcar o desmarcar la fila (aparece la barra de acciones en lote) |
+| `↵` | Confirmar la fila abierta y avanzar |
+| `Esc` | Quitar la selección |
+| `⌘K` / `⌘N` / `⌘I` | Buscar o ir a, registrar, importar |
+| `⌘1`…`⌘7` | Ir a cada pantalla |
+| `?` o `⌘/` | Mostrar la lista de atajos |
+
+La lista completa está dentro de la app (menú Ayuda → Atajos de teclado) y en el menú Archivo e Ir.
+
+Escribir en la búsqueda deja de usar el mes y mira todo el historial. Confirmar y categorizar
+actualizan la lista antes de que el servidor responda y se deshacen si este lo rechaza.
+
+### Vincular traspasos
+
+Cuando dos movimientos sin confirmar de cuentas distintas parecen ser las dos mitades de un mismo
+traspaso (mismo monto exacto, uno que sale y otro que entra, hasta 3 días de diferencia o una
+palabra como «TEF» o «MONTO CANCELADO»), Movimientos muestra arriba un aviso sobrio con el botón
+**«Vincular como 1 traspaso (A → B)»**. Se puede descartar con «Ahora no». Vincular deja un aviso
+con *Deshacer*; en el inspector de un traspaso vinculado, *Separar* lo devuelve a dos movimientos.
+En Importar la misma idea aparece como una opción más de la fila, y solo se marca sola cuando la
+coincidencia es clara.
+
+## Resumen
+
+Cuatro tarjetas: **Patrimonio neto**, **Disponible en cuentas**, **Deuda en tarjetas** (con barra
+de cupo utilizado) y **Balance del mes** (la única en verde o rojo, porque es un flujo; compara
+con el mes anterior). Debajo, el **flujo de caja** de los últimos 6 meses, las **categorías del
+mes** (cada barra abre Movimientos con ese mes y esa categoría) y una bandeja **Pendiente** con
+los movimientos por revisar, el estado de conciliación de cada cuenta («Conciliada hace 3 días» /
+«Sin conciliar este mes», que abre el asistente) y los últimos movimientos.
+
+## Recurrentes
+
+Lista de lo que Sigma detectó que se repite cada mes: arriba el compromiso mensual, la proyección
+anual y la cantidad de cobros activos; debajo, cada cobro con su próxima fecha estimada, un enlace
+a su historial y una equis para decir «No es recurrente». Los descartados quedan plegados al final
+con «Volver a considerar». Desde el inspector de un gasto, «Se repite cada mes» lo marca a mano.
+Los montos son neutros: un cobro recurrente es un compromiso, no una ganancia ni una pérdida.
+
+## Primeros pasos
+
+Un archivo sin cuentas muestra, en vez de Resumen, una bienvenida de tres pasos: elegir las
+cuentas (Santander Cuenta Corriente, Santander Tarjeta de Crédito, BancoEstado CuentaRUT u otra),
+importar una cartola y revisar. Elegir crea las cuentas con su institución, para que Importar las
+reconozca sola.
+
+## Reportes
+
+Arriba: período (Este mes, 3 meses, 6 meses, Este año, Todo), cuenta y **Exportar CSV**. Luego, una
+franja de observaciones y cuatro bloques: **desglose por categoría** (anillo y tabla con %,
+variación frente al período anterior; una fila abre Movimientos con ese rango), **flujo de caja y
+tasa de ahorro**, **evolución de patrimonio y deuda** (al cierre de cada mes) y **top comercios**
+(variantes de un mismo lugar agrupadas). Las categorías y los comercios siguen el período exacto;
+los gráficos por mes necesitan varios meses para mostrar una tendencia, así que «Este mes» y «3
+meses» igual dibujan los últimos seis.
+
+Los gráficos están en `web/src/components/charts/`, en SVG propio (ver
+[0009](decisiones/0009-graficos-svg-propios.md)). Reglas: solo grafito, acento y los tonos
+`--cat-*`; nunca verde ni rojo; cada cifra, por `Money`; y un gráfico nunca es la única fuente de un
+número (el color se lee también en la tabla o el tooltip). Desde otra pantalla, Movimientos recibe
+rangos de fechas, «sin categoría» o «solo gastos» como *chips* que se quitan con un clic.
+
+## Conciliación
+
+Se abre con **Conciliar** en cada cuenta (Cuentas) o desde la bandeja de Resumen. De izquierda a
+derecha: saldo en Sigma a la fecha de corte, **saldo real del banco** (prellenado desde la última
+cartola importada) y la **diferencia** en vivo, neutra, con «Cuadra» o el sentido de la diferencia.
+En una tarjeta se compara deuda con cupo utilizado. Debajo, la opción de registrar un ajuste y los
+movimientos **por revisar** de la cuenta (`↵` confirma y pasa al siguiente, o *Confirmar todos*).
+A la derecha, la última conciliación y **Cerrar conciliación**. El historial de cierres (en
+Cuentas y en el asistente) abre cada uno para ver qué movimientos selló.
+
 ## Componentes
 
 `web/src/components/` — `Button`, `Card` + `SectionHeader` + `PageHeader`, `Field` (con `Input`,
 `AmountInput`, `Select`, `Checkbox`, `Segmented`), `Modal`, `Money`, `ActivityList`, `EmptyState`,
-`Logo`, `Sidebar`, `Toaster`.
+`Logo`, `Sidebar`, `TopBar`, `CommandPalette`, `CategorySelect`, `CategoryDot`, `ActivityRow`, `Toaster` y
+`charts/` (`FlowChart`, `LineChart`, `Donut`, `RankBars`, `Legend`).
 
-Antes de escribir una pieza nueva, revisa si alguna de esas ya sirve. `ActivityList` en
-particular es el único lugar donde se dibuja un movimiento, y lo usan tanto Resumen como
-Movimientos.
+Antes de escribir una pieza nueva, revisa si alguna de esas ya sirve. `ActivityRow` es el único
+lugar donde se dibuja un movimiento; lo usan `ActivityList` (Resumen), la lista agrupada de
+Movimientos, la lista de por revisar de la conciliación y el detalle de un cierre.
 
 ## Errores
 
@@ -103,8 +209,10 @@ reemplaces por uno genérico.
 
 - Cada control tiene `id` y su `<label>` asociado, o un `aria-label`.
 - El foco se ve: hay un `:focus-visible` global con el color de acento.
-- Los diálogos se cierran con Escape y mueven el foco a su interior al abrirse.
-- Se respeta `prefers-reduced-motion`.
+- Los diálogos se cierran con Escape (solo el de más arriba), mantienen el foco dentro mientras
+  están abiertos y lo devuelven al control que los abrió.
+- Se respeta `prefers-reduced-motion`: sin animaciones, sin desplazamiento suave y con el indicador
+  de carga más lento en vez de apagado.
 
 ## Movimiento
 

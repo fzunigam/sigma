@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 8
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -17,16 +18,63 @@ CREATE TABLE accounts (
     kind         TEXT NOT NULL CHECK (kind IN ('debit', 'credit')),
     balance      INTEGER NOT NULL DEFAULT 0,
     credit_limit INTEGER NOT NULL DEFAULT 0,
+    institution  TEXT NOT NULL DEFAULT '',
     created_at   TEXT NOT NULL,
     deleted_at   TEXT
 );
 
 CREATE TABLE reconciliations (
-    id             TEXT PRIMARY KEY,
-    net_amount     INTEGER NOT NULL,
-    movement_count INTEGER NOT NULL DEFAULT 0,
-    date           TEXT NOT NULL,
-    created_at     TEXT NOT NULL
+    id                 TEXT PRIMARY KEY,
+    net_amount         INTEGER NOT NULL,
+    movement_count     INTEGER NOT NULL DEFAULT 0,
+    date               TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    account_id         TEXT REFERENCES accounts(id),
+    statement_balance  INTEGER,
+    calculated_balance INTEGER,
+    difference         INTEGER,
+    notes              TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE categories (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income', 'both')),
+    color      TEXT NOT NULL DEFAULT 'slate',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+
+CREATE TABLE import_batches (
+    id                 TEXT PRIMARY KEY,
+    source             TEXT NOT NULL,
+    account_id         TEXT REFERENCES accounts(id),
+    filename           TEXT NOT NULL DEFAULT '',
+    statement_end_date TEXT,
+    statement_balance  INTEGER,
+    total_rows         INTEGER NOT NULL DEFAULT 0,
+    imported_count     INTEGER NOT NULL DEFAULT 0,
+    skipped_count      INTEGER NOT NULL DEFAULT 0,
+    created_at         TEXT NOT NULL
+);
+
+CREATE TABLE rules (
+    id                      TEXT PRIMARY KEY,
+    name                    TEXT NOT NULL,
+    priority                INTEGER NOT NULL DEFAULT 100,
+    enabled                 INTEGER NOT NULL DEFAULT 1,
+    match_field             TEXT NOT NULL DEFAULT 'raw_description',
+    match_type              TEXT NOT NULL
+                            CHECK (match_type IN ('contains', 'starts_with', 'exact', 'regex')),
+    match_value             TEXT NOT NULL,
+    account_id              TEXT REFERENCES accounts(id),
+    kind_filter             TEXT CHECK (kind_filter IN ('expense', 'income')),
+    set_description         TEXT,
+    set_category_id         TEXT REFERENCES categories(id),
+    set_transfer_account_id TEXT REFERENCES accounts(id),
+    auto_confirm            INTEGER NOT NULL DEFAULT 0,
+    created_at              TEXT NOT NULL
 );
 
 CREATE TABLE movements (
@@ -39,18 +87,39 @@ CREATE TABLE movements (
     pending           INTEGER NOT NULL DEFAULT 1,
     reconciliation_id TEXT REFERENCES reconciliations(id),
     created_at        TEXT NOT NULL,
-    deleted_at        TEXT
+    deleted_at        TEXT,
+    category_id       TEXT REFERENCES categories(id),
+    raw_description   TEXT NOT NULL DEFAULT '',
+    notes             TEXT NOT NULL DEFAULT '',
+    review_status     TEXT NOT NULL DEFAULT 'confirmed'
+                      CHECK (review_status IN ('to_review', 'confirmed')),
+    import_batch_id   TEXT REFERENCES import_batches(id),
+    import_hash       TEXT
 );
 
 CREATE TABLE transfers (
-    id           TEXT PRIMARY KEY,
-    from_account TEXT NOT NULL REFERENCES accounts(id),
-    to_account   TEXT NOT NULL REFERENCES accounts(id),
-    amount       INTEGER NOT NULL CHECK (amount > 0),
-    description  TEXT NOT NULL DEFAULT '',
-    date         TEXT NOT NULL,
-    created_at   TEXT NOT NULL,
-    deleted_at   TEXT
+    id              TEXT PRIMARY KEY,
+    from_account    TEXT NOT NULL REFERENCES accounts(id),
+    to_account      TEXT NOT NULL REFERENCES accounts(id),
+    amount          INTEGER NOT NULL CHECK (amount > 0),
+    description     TEXT NOT NULL DEFAULT '',
+    date            TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    deleted_at      TEXT,
+    notes           TEXT NOT NULL DEFAULT '',
+    review_status   TEXT NOT NULL DEFAULT 'confirmed'
+                    CHECK (review_status IN ('to_review', 'confirmed')),
+    import_batch_id TEXT REFERENCES import_batches(id),
+    import_hash     TEXT,
+    secondary_import_hash TEXT,
+    linked          INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE recurring_marks (
+    key        TEXT PRIMARY KEY,
+    status     TEXT NOT NULL CHECK (status IN ('confirmed', 'dismissed')),
+    label      TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
 );
 
 CREATE TABLE meta (
@@ -61,7 +130,45 @@ CREATE TABLE meta (
 CREATE INDEX idx_movements_date ON movements(date);
 CREATE INDEX idx_movements_pending ON movements(pending) WHERE deleted_at IS NULL;
 CREATE INDEX idx_transfers_date ON transfers(date);
+CREATE INDEX idx_movements_category ON movements(category_id);
+CREATE INDEX idx_movements_review ON movements(review_status) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_movements_import_hash ON movements(import_hash)
+    WHERE import_hash IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_transfers_import_hash ON transfers(import_hash)
+    WHERE import_hash IS NOT NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_transfers_secondary_hash ON transfers(secondary_import_hash)
+    WHERE secondary_import_hash IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX idx_movements_import_batch ON movements(import_batch_id);
+CREATE INDEX idx_transfers_import_batch ON transfers(import_batch_id);
+CREATE INDEX idx_reconciliations_account ON reconciliations(account_id, date);
+CREATE INDEX idx_movements_reconciliation ON movements(reconciliation_id);
 """
+
+# A sober starting set, offered only to brand-new files. Colours are tokens of
+# the interface palette (`--cat-*` in styles.css), never literal values.
+DEFAULT_CATEGORIES: tuple[tuple[str, str, str], ...] = (
+    ("Supermercado", "expense", "blue"),
+    ("Comida fuera", "expense", "fuchsia"),
+    ("Transporte", "expense", "sky"),
+    ("Hogar y cuentas", "expense", "indigo"),
+    ("Salud", "expense", "violet"),
+    ("Ocio", "expense", "stone"),
+    ("Compras", "expense", "slate"),
+    ("Sueldo", "income", "blue"),
+    ("Otros ingresos", "income", "sky"),
+)
+
+
+def seed_default_categories(conn: sqlite3.Connection) -> int:
+    """Insert the starting categories. Returns how many were written."""
+    stamp = now()
+    for order, (name, kind, color) in enumerate(DEFAULT_CATEGORIES):
+        conn.execute(
+            "INSERT INTO categories (id, name, kind, color, sort_order, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (new_id(), name, kind, color, order, stamp),
+        )
+    return len(DEFAULT_CATEGORIES)
 
 
 def create_database(db_path: Path) -> None:
@@ -80,6 +187,7 @@ def create_database(db_path: Path) -> None:
             "INSERT INTO meta (key, value) VALUES ('schema_version', ?)",
             (str(SCHEMA_VERSION),),
         )
+        seed_default_categories(conn)
 
 
 def is_sigma_database(db_path: Path) -> bool:
@@ -110,11 +218,180 @@ def _table_names(conn: sqlite3.Connection) -> set[str]:
     return {row["name"] for row in rows}
 
 
-# --- Upgrades between 1.x formats ------------------------------------------
+# --- Upgrades between formats ----------------------------------------------
+
+
+def _add_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    """``ADD COLUMN`` that tolerates the column already being there."""
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if column not in existing:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def _upgrade_to_5(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0: categories, notes and a review status on movements and transfers.
+
+    Idempotent on purpose: every statement checks before it acts. Existing rows
+    keep their meaning — what was pending reconciliation is now "to review" —
+    and no category is invented for them: the starting set is only seeded into
+    brand-new files, never into one that already has history.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS categories (
+            id         TEXT PRIMARY KEY,
+            name       TEXT NOT NULL,
+            kind       TEXT NOT NULL DEFAULT 'expense'
+                       CHECK (kind IN ('expense', 'income', 'both')),
+            color      TEXT NOT NULL DEFAULT 'slate',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            deleted_at TEXT
+        )
+        """
+    )
+    review = "TEXT NOT NULL DEFAULT 'confirmed' CHECK (review_status IN ('to_review', 'confirmed'))"
+    _add_column(conn, "movements", "category_id", "TEXT REFERENCES categories(id)")
+    _add_column(conn, "movements", "raw_description", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "movements", "notes", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "movements", "review_status", review)
+    _add_column(conn, "transfers", "notes", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "transfers", "review_status", review)
+
+    conn.execute("UPDATE movements SET raw_description = description WHERE raw_description = ''")
+    conn.execute(
+        "UPDATE movements SET review_status ="
+        " CASE WHEN pending = 1 THEN 'to_review' ELSE 'confirmed' END"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_movements_category ON movements(category_id)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_movements_review ON movements(review_status)"
+        " WHERE deleted_at IS NULL"
+    )
+
+
+def _upgrade_to_6(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0 phase 2: import batches, rules, import hashes and account institution."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS import_batches (
+            id                 TEXT PRIMARY KEY,
+            source             TEXT NOT NULL,
+            account_id         TEXT REFERENCES accounts(id),
+            filename           TEXT NOT NULL DEFAULT '',
+            statement_end_date TEXT,
+            statement_balance  INTEGER,
+            total_rows         INTEGER NOT NULL DEFAULT 0,
+            imported_count     INTEGER NOT NULL DEFAULT 0,
+            skipped_count      INTEGER NOT NULL DEFAULT 0,
+            created_at         TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS rules (
+            id                      TEXT PRIMARY KEY,
+            name                    TEXT NOT NULL,
+            priority                INTEGER NOT NULL DEFAULT 100,
+            enabled                 INTEGER NOT NULL DEFAULT 1,
+            match_field             TEXT NOT NULL DEFAULT 'raw_description',
+            match_type              TEXT NOT NULL CHECK (
+                                        match_type IN ('contains','starts_with','exact','regex')
+                                    ),
+            match_value             TEXT NOT NULL,
+            account_id              TEXT REFERENCES accounts(id),
+            kind_filter             TEXT CHECK (kind_filter IN ('expense','income')),
+            set_description         TEXT,
+            set_category_id         TEXT REFERENCES categories(id),
+            set_transfer_account_id TEXT REFERENCES accounts(id),
+            auto_confirm            INTEGER NOT NULL DEFAULT 0,
+            created_at              TEXT NOT NULL
+        )
+        """
+    )
+    _add_column(conn, "accounts", "institution", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "movements", "import_batch_id", "TEXT REFERENCES import_batches(id)")
+    _add_column(conn, "movements", "import_hash", "TEXT")
+    _add_column(conn, "transfers", "import_batch_id", "TEXT REFERENCES import_batches(id)")
+    _add_column(conn, "transfers", "import_hash", "TEXT")
+
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_movements_import_hash ON movements(import_hash)"
+        " WHERE import_hash IS NOT NULL AND deleted_at IS NULL"
+    )
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_import_hash ON transfers(import_hash)"
+        " WHERE import_hash IS NOT NULL AND deleted_at IS NULL"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_movements_import_batch ON movements(import_batch_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transfers_import_batch ON transfers(import_batch_id)"
+    )
+
+
+def _upgrade_to_7(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0 phase 3: a reconciliation closes one account against its bank balance.
+
+    Every column is nullable (or has a default) so the 1.x reconciliations,
+    which were global and recorded no balances, stay exactly as they were.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    _add_column(conn, "reconciliations", "account_id", "TEXT REFERENCES accounts(id)")
+    _add_column(conn, "reconciliations", "statement_balance", "INTEGER")
+    _add_column(conn, "reconciliations", "calculated_balance", "INTEGER")
+    _add_column(conn, "reconciliations", "difference", "INTEGER")
+    _add_column(conn, "reconciliations", "notes", "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_reconciliations_account"
+        " ON reconciliations(account_id, date)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_movements_reconciliation"
+        " ON movements(reconciliation_id)"
+    )
+
+
+def _upgrade_to_8(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0 phase 4: linked transfers keep both statements' hashes, and
+    the user's verdicts on recurring expenses are remembered.
+
+    A transfer linked from the two sides of a payment carries the hash of each
+    one, so importing either statement again still recognises its row, and
+    ``linked`` marks it so it can be split back into those two sides.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    _add_column(conn, "transfers", "secondary_import_hash", "TEXT")
+    _add_column(conn, "transfers", "linked", "INTEGER NOT NULL DEFAULT 0")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_secondary_hash"
+        " ON transfers(secondary_import_hash)"
+        " WHERE secondary_import_hash IS NOT NULL AND deleted_at IS NULL"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS recurring_marks (
+            key        TEXT PRIMARY KEY,
+            status     TEXT NOT NULL CHECK (status IN ('confirmed', 'dismissed')),
+            label      TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
 
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
-UPGRADES: dict[int, tuple[str, ...]] = {
+Step = str | Callable[[sqlite3.Connection], None]
+UPGRADES: dict[int, tuple[Step, ...]] = {
     2: ("ALTER TABLE transfers ADD COLUMN description TEXT NOT NULL DEFAULT ''",),
     # 1.3.0 added investment accounts here and 1.4.0 removed them (see
     # docs/decisiones/0006-retirar-inversiones.md). A file that skipped 1.3.0
@@ -152,6 +429,14 @@ UPGRADES: dict[int, tuple[str, ...]] = {
         "DROP TABLE accounts",
         "ALTER TABLE accounts_new RENAME TO accounts",
     ),
+    # Categories, notes and review status. See docs/base-de-datos.md.
+    5: (_upgrade_to_5,),
+    # Statement imports, automatic rules and account institution.
+    6: (_upgrade_to_6,),
+    # Reconciliation per account: statement balance, calculated balance, difference.
+    7: (_upgrade_to_7,),
+    # Linked transfers (second import hash) and recurring-expense verdicts.
+    8: (_upgrade_to_8,),
 }
 
 
@@ -189,7 +474,10 @@ def upgrade_database(db_path: Path) -> int:
     with transaction(db_path) as conn:
         for step in range(version + 1, SCHEMA_VERSION + 1):
             for statement in UPGRADES[step]:
-                conn.execute(statement)
+                if callable(statement):
+                    statement(conn)
+                else:
+                    conn.execute(statement)
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('schema_version', ?)"
             " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -269,17 +557,19 @@ def migrate_legacy_database(
         for row in movements:
             new.execute(
                 "INSERT INTO movements"
-                " (id, kind, amount, description, account_id, date, pending, reconciliation_id,"
-                "  created_at, deleted_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+                " (id, kind, amount, description, raw_description, account_id, date, pending,"
+                "  review_status, reconciliation_id, created_at, deleted_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
                 (
                     row["id"],
                     row["type"],
                     row["amount"],
                     row["description"],
+                    row["description"],
                     row["account_id"],
                     _date_only(row["created_at"]),
                     int(row["marked"]),
+                    "to_review" if row["marked"] else "confirmed",
                     row["updated_at"],
                     row["deleted_at"],
                 ),

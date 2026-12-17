@@ -12,18 +12,30 @@ export type Command =
   | 'go:resumen'
   | 'go:movimientos'
   | 'go:cuentas'
+  | 'go:reportes'
+  | 'go:importar'
+  | 'go:reglas'
+  | 'go:recurrentes'
   | 'go:ajustes'
   | 'new'
-  | 'find';
+  | 'find'
+  | 'palette'
+  | 'shortcuts';
 
 const KEYS: Record<string, Command> = {
   '1': 'go:resumen',
   '2': 'go:movimientos',
   '3': 'go:cuentas',
-  '4': 'go:ajustes',
+  '4': 'go:reportes',
+  '5': 'go:importar',
+  '6': 'go:reglas',
+  '7': 'go:recurrentes',
+  i: 'go:importar',
+  '/': 'shortcuts',
   ',': 'go:ajustes',
   n: 'new',
   f: 'find',
+  k: 'palette',
 };
 
 export function useCommands(run: (command: Command) => void, enabled: boolean): void {
@@ -46,10 +58,21 @@ export function useCommands(run: (command: Command) => void, enabled: boolean): 
       if (Object.values(KEYS).includes(command as Command)) latest.current(command as Command);
     };
 
+    // "?" asks for the list of shortcuts, but only when nobody is typing.
+    const onQuestionMark = (event: KeyboardEvent) => {
+      if (event.key !== '?' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
+      if (dialogOpen()) return;
+      event.preventDefault();
+      latest.current('shortcuts');
+    };
+
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onQuestionMark);
     window.addEventListener('sigma:command', onCommand);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onQuestionMark);
       window.removeEventListener('sigma:command', onCommand);
     };
   }, [enabled]);

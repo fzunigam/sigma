@@ -1,0 +1,173 @@
+import { useState } from 'react';
+import { Check, TriangleAlert } from 'lucide-react';
+import { Button } from '../components/Button';
+import { Card } from '../components/Card';
+import { Field, Select } from '../components/Field';
+import { Money } from '../components/Money';
+import { shortDate } from '../lib/format';
+import { ImportarCsvMapping } from './ImportarCsvMapping';
+import { ImportarFila } from './ImportarFila';
+import type {
+  Account,
+  CsvMapping,
+  ImportPreview,
+  ImportRowAction,
+  ImportRowStatus,
+} from '../lib/types';
+
+interface Props {
+  preview: ImportPreview;
+  accounts: Account[];
+  accountId: string;
+  onAccountChange: (id: string) => void;
+  actions: Record<number, ImportRowAction>;
+  onActionChange: (index: number, action: ImportRowAction) => void;
+  onApplyCsvMapping: (mapping: CsvMapping) => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+  committing: boolean;
+}
+
+export function ImportarPreview({
+  preview,
+  accounts,
+  accountId,
+  onAccountChange,
+  actions,
+  onActionChange,
+  onApplyCsvMapping,
+  onConfirm,
+  onCancel,
+  committing,
+}: Props) {
+  const [filter, setFilter] = useState<'all' | ImportRowStatus>('all');
+  const visibleRows =
+    filter === 'all' ? preview.rows : preview.rows.filter((r) => r.status === filter);
+
+  const toImportCount = preview.rows.filter((r) => (actions[r.index] ?? r.action) === 'import').length;
+  const toLinkCount = preview.rows.filter((r) => {
+    const action = actions[r.index] ?? r.action;
+    return action === 'link_manual' || action === 'link_transfer';
+  }).length;
+  const toSkipCount = preview.rows.length - toImportCount - toLinkCount;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-accent-soft text-accent text-label font-medium">
+                {preview.source_label}
+              </span>
+              <span className="text-xs text-text-subtle">{preview.filename}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted pt-1">
+              {preview.period_start && preview.period_end && (
+                <span>
+                  Período: {shortDate(preview.period_start)} – {shortDate(preview.period_end)}
+                </span>
+              )}
+              {preview.statement_balance !== null && (
+                <span>
+                  Saldo informado:{' '}
+                  <Money amount={preview.statement_balance} className="font-medium text-text" />
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-end gap-3">
+            <div className="w-56">
+              <Field label="Cuenta destino" htmlFor="imp-account">
+                <Select
+                  id="imp-account"
+                  value={accountId}
+                  onChange={(event) => onAccountChange(event.target.value)}
+                >
+                  <option value="">Elige una cuenta…</option>
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <Button onClick={onCancel}>Cancelar</Button>
+            <Button
+              variant="primary"
+              icon={<Check size={14} />}
+              disabled={!accountId || (toImportCount === 0 && toLinkCount === 0)}
+              loading={committing}
+              onClick={onConfirm}
+            >
+              Importar {toImportCount}
+              {toLinkCount > 0 ? ` · Vincular ${toLinkCount}` : ''}
+            </Button>
+          </div>
+        </div>
+
+        {preview.warnings.length > 0 && (
+          <div className="mt-3 flex items-start gap-2 rounded-[var(--radius-control)] bg-caution/10 px-3 py-2 text-xs text-caution">
+            <TriangleAlert size={14} className="shrink-0 mt-0.5" />
+            <div>{preview.warnings.join(' ')}</div>
+          </div>
+        )}
+
+        {preview.source === 'csv' && preview.csv_headers.length > 0 && (
+          <ImportarCsvMapping preview={preview} onApply={onApplyCsvMapping} />
+        )}
+      </Card>
+
+      {preview.rows.length > 0 && (
+        <Card padded={false} className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-line">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', `Todos (${preview.counts.total})`],
+                  ['new', `Nuevos (${preview.counts.new})`],
+                  ['rule_matched', `Con regla (${preview.counts.rule_matched})`],
+                  ['manual_duplicate', `Posible duplicado (${preview.counts.manual_duplicate})`],
+                  ['duplicate', `Ya importados (${preview.counts.duplicate})`],
+                  ['transfer_match', `Traspasos (${preview.counts.transfer_match})`],
+                  ['card_payment', `Pagos de tarjeta (${preview.counts.card_payment})`],
+                ] as const
+              )
+                .filter(([key]) => key === 'all' || preview.counts[key] > 0)
+                .map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFilter(key)}
+                    className={`h-7 px-2.5 rounded-[7px] text-label transition-colors ${
+                      filter === key
+                        ? 'bg-surface-hover text-text font-medium'
+                        : 'text-text-muted hover:text-text hover:bg-surface-hover/60'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+            </div>
+            <p className="text-label text-text-subtle tnum">
+              {toImportCount} a importar · {toSkipCount} omitidos
+            </p>
+          </div>
+
+          <div className="divide-y divide-line max-h-[52vh] overflow-y-auto">
+            {visibleRows.map((row) => (
+              <ImportarFila
+                key={row.index}
+                row={row}
+                action={actions[row.index] ?? row.action}
+                onAction={(next) => onActionChange(row.index, next)}
+              />
+            ))}
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

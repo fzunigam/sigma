@@ -30,10 +30,16 @@
   --text-title--letter-spacing: -0.018em;
 
   --radius-card: 14px;
+  /* The big rounded panels of the split view: list and inspector. */
+  --radius-panel: 16px;
   --radius-control: 8px;
 
   --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
 }
+
+/* Stepped surfaces, darkest to lightest in the dark theme:
+   sidebar < canvas < list panel (--surface) < inspector (--surface-raised).
+   Each step reads as one layer closer to you. */
 
 /* Brand colours: the icon and the in-app logo. The same in both themes. */
 :root {
@@ -44,11 +50,23 @@
 
 :root,
 :root[data-theme='dark'] {
+  --sidebar: oklch(0.14 0.012 268);
   --canvas: oklch(0.17 0.014 268);
-  --surface: oklch(0.21 0.017 268);
+  --surface: oklch(0.205 0.016 268);
   --surface-hover: oklch(0.25 0.02 268);
+  --field: oklch(0.155 0.013 268);
   --line: oklch(1 0 0 / 7%);
   --line-strong: oklch(1 0 0 / 16%);
+  --field-line: oklch(1 0 0 / 12%);
+
+  /* Category tones. No green, red or amber: those belong to money and warnings. */
+  --cat-slate: oklch(0.74 0.03 265);
+  --cat-blue: oklch(0.73 0.12 240);
+  --cat-sky: oklch(0.78 0.1 210);
+  --cat-indigo: oklch(0.7 0.14 275);
+  --cat-violet: oklch(0.72 0.14 305);
+  --cat-fuchsia: oklch(0.73 0.14 338);
+  --cat-stone: oklch(0.74 0.035 85);
 
   --text: oklch(0.97 0.004 265);
   --text-muted: oklch(0.74 0.016 265);
@@ -66,16 +84,29 @@
   --shadow-card: inset 0 1px 0 oklch(1 0 0 / 4%), 0 1px 2px oklch(0 0 0 / 25%),
     0 8px 24px -12px oklch(0 0 0 / 40%);
   --surface-raised: oklch(0.235 0.019 268);
+  --shadow-panel: inset 0 1px 0 oklch(1 0 0 / 5%), 0 1px 2px oklch(0 0 0 / 30%),
+    0 12px 32px -16px oklch(0 0 0 / 55%);
   --shadow-float: 0 16px 48px oklch(0 0 0 / 45%);
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --canvas: oklch(0.982 0.004 265);
+  --sidebar: oklch(0.952 0.006 265);
+  --canvas: oklch(0.975 0.004 265);
   --surface: oklch(1 0 0);
   --surface-hover: oklch(0.962 0.007 265);
+  --field: oklch(0.982 0.003 265);
   --line: oklch(0.21 0.018 270 / 8%);
   --line-strong: oklch(0.21 0.018 270 / 18%);
+  --field-line: oklch(0.21 0.018 270 / 16%);
+
+  --cat-slate: oklch(0.52 0.03 265);
+  --cat-blue: oklch(0.55 0.15 245);
+  --cat-sky: oklch(0.6 0.12 210);
+  --cat-indigo: oklch(0.5 0.17 275);
+  --cat-violet: oklch(0.52 0.18 305);
+  --cat-fuchsia: oklch(0.55 0.19 340);
+  --cat-stone: oklch(0.55 0.04 85);
 
   --text: oklch(0.22 0.018 268);
   --text-muted: oklch(0.48 0.016 265);
@@ -90,13 +121,17 @@
   --caution: oklch(0.62 0.13 78);
 
   --shadow-card: 0 1px 2px oklch(0 0 0 / 4%), 0 8px 24px -12px oklch(0.21 0.018 270 / 12%);
-  --surface-raised: oklch(0.99 0.003 265);
+  --surface-raised: oklch(1 0 0);
+  --shadow-panel: 0 1px 2px oklch(0 0 0 / 5%), 0 12px 32px -16px oklch(0.21 0.018 270 / 18%);
   --shadow-float: 0 16px 48px oklch(0 0 0 / 14%);
   color-scheme: light;
 }
 
 @theme inline {
+  --color-sidebar: var(--sidebar);
   --color-canvas: var(--canvas);
+  --color-field: var(--field);
+  --color-field-line: var(--field-line);
   --color-surface: var(--surface);
   --color-surface-hover: var(--surface-hover);
   --color-surface-raised: var(--surface-raised);
@@ -146,7 +181,7 @@ html[data-native] body {
 /* Enough graphite tint that the material reads as Sigma's neutral, not a
    pure system grey; enough translucency that the desktop still glows through. */
 html[data-native] [data-sidebar] {
-  background: color-mix(in oklch, var(--canvas) 62%, transparent);
+  background: color-mix(in oklch, var(--sidebar) 62%, transparent);
 }
 
 /* --- Type ---------------------------------------------------------------- */
@@ -204,6 +239,9 @@ svg.lucide {
   .border-b {
     border-bottom-width: 0.5px;
   }
+  .border-l {
+    border-left-width: 0.5px;
+  }
   .divide-y > :not(:last-child) {
     border-bottom-width: 0.5px;
   }
@@ -227,6 +265,26 @@ svg.lucide {
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* Keyboard hints: a quiet key cap, not a button. */
+kbd {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: 1;
+  color: var(--text-subtle);
+}
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  background: var(--field);
 }
 
 /* --- Motion -------------------------------------------------------------- */
@@ -319,11 +377,21 @@ svg.lucide {
   animation: pop 0.26s var(--ease-out) both;
 }
 
+/* Nothing important is told by movement: with the system setting on, it all stops.
+   Spinners keep turning (they say "working"), but placeholders stop pulsing. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-shimmer {
+    animation: none !important;
+  }
+  .animate-spin {
+    animation-duration: 1.2s !important;
   }
 }

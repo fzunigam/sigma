@@ -38,7 +38,7 @@ export function SectionHeader({ title, hint, action, className = '' }: SectionHe
 
 /** Shared frame for every view, so width and vertical rhythm match across tabs. */
 export function Page({ children }: { children: ReactNode }) {
-  return <div className="max-w-5xl mx-auto space-y-8 stagger">{children}</div>;
+  return <div className="w-full space-y-8 stagger">{children}</div>;
 }
 
 interface PageHeaderProps {

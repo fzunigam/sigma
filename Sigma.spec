@@ -37,7 +37,6 @@ EXCLUDES = [
     "_pytest",
     "setuptools",
     "pip",
-    "PIL",
     "tkinter",
     "test",
     "unittest",

@@ -13,7 +13,12 @@ from typing import Any
 from sigma.db.accounts import apply_balance_change, check_can_spend, require_account
 from sigma.db.connection import connect, now, today, transaction
 from sigma.db.errors import NotFound, ValidationError
-from sigma.db.movements import check_amount, clean_description
+from sigma.db.movements import (
+    check_amount,
+    check_review_status,
+    clean_description,
+    clean_notes,
+)
 from sigma.db.schema import new_id
 
 
@@ -24,8 +29,12 @@ def create_transfer(
     amount: int,
     date: str | None = None,
     description: str = "",
+    *,
+    notes: str = "",
+    review_status: str = "confirmed",
 ) -> dict[str, Any]:
     check_amount(amount)
+    check_review_status(review_status)
     if from_account == to_account:
         raise ValidationError("El origen y el destino deben ser cuentas distintas.")
     description = clean_description(description, required=False)
@@ -38,14 +47,17 @@ def create_transfer(
     with transaction(db_path) as conn:
         conn.execute(
             "INSERT INTO transfers"
-            " (id, from_account, to_account, amount, description, date, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            " (id, from_account, to_account, amount, description, notes, review_status,"
+            "  date, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 transfer_id,
                 from_account,
                 to_account,
                 amount,
                 description,
+                clean_notes(notes),
+                review_status,
                 date or today(),
                 now(),
             ),
@@ -98,6 +110,9 @@ def update_transfer(
     amount: int | None = None,
     date: str | None = None,
     description: str | None = None,
+    *,
+    notes: str | None = None,
+    review_status: str | None = None,
 ) -> dict[str, Any]:
     """Correct a transfer in place, undoing its old effect on both accounts."""
     transfer = get_transfer(db_path, transfer_id)
@@ -111,6 +126,10 @@ def update_transfer(
         if description is None
         else clean_description(description, required=False)
     )
+
+    new_notes = transfer["notes"] if notes is None else clean_notes(notes)
+    new_review = transfer["review_status"] if review_status is None else review_status
+    check_review_status(new_review)
 
     check_amount(new_amount)
     if new_from == new_to:
@@ -139,8 +158,17 @@ def update_transfer(
     with transaction(db_path) as conn:
         conn.execute(
             "UPDATE transfers SET from_account = ?, to_account = ?, amount = ?,"
-            " description = ?, date = ? WHERE id = ?",
-            (new_from, new_to, new_amount, new_description, new_date, transfer_id),
+            " description = ?, date = ?, notes = ?, review_status = ? WHERE id = ?",
+            (
+                new_from,
+                new_to,
+                new_amount,
+                new_description,
+                new_date,
+                new_notes,
+                new_review,
+                transfer_id,
+            ),
         )
         apply_balance_change(conn, transfer["from_account"], -old_from_delta)
         apply_balance_change(conn, transfer["to_account"], -old_to_delta)
@@ -181,6 +209,17 @@ def get_transfer(db_path: Path, transfer_id: str) -> dict[str, Any]:
     if row is None or row["deleted_at"]:
         raise NotFound("La transferencia no existe.")
     return dict(row)
+
+
+def set_transfer_review(db_path: Path, transfer_id: str, review_status: str) -> dict[str, Any]:
+    """Confirm a transfer, or send it back to the review queue."""
+    check_review_status(review_status)
+    get_transfer(db_path, transfer_id)
+    with transaction(db_path) as conn:
+        conn.execute(
+            "UPDATE transfers SET review_status = ? WHERE id = ?", (review_status, transfer_id)
+        )
+    return get_transfer(db_path, transfer_id)
 
 
 def delete_transfer(db_path: Path, transfer_id: str) -> None:

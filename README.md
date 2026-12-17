@@ -77,8 +77,12 @@ Después, crea tus cuentas en **Cuentas** y ya puedes registrar.
 
 ## Cómo se usa
 
-**Registrar** es lo primero que ves. Escribes el monto, una descripción y listo. La cuenta, la
-fecha y el resto vienen con valores por defecto.
+**Registrar** está siempre a mano: `+ Nuevo` o `⌘N`. Escribes el monto, una descripción y listo.
+La cuenta, la fecha y el resto vienen con valores por defecto.
+
+**Resumen** es lo primero que ves: tu patrimonio, lo disponible, la deuda de tarjetas, cómo va el
+mes, adónde se fue la plata y qué falta revisar o conciliar. **Reportes** muestra lo mismo con más
+detalle y por período, y exporta tus movimientos a CSV para Excel o Numbers.
 
 **Cuentas** pueden ser de dos tipos:
 
@@ -88,10 +92,11 @@ fecha y el resto vienen con valores por defecto.
 **Traspasos** mueven plata entre tus propias cuentas —sacar del banco, pagar la tarjeta— y no
 cuentan como gasto ni como ingreso. Puedes agregarles una descripción para distinguirlos.
 
-**Conciliar** es para cuadrar. Cada movimiento nace marcado como "por conciliar"; cuando revisas
-un grupo y ves que está correcto, presionas *Conciliar* y se guarda un resumen con la fecha y el
-resultado neto. Los movimientos dejan de estar pendientes, pero la conciliación conserva el
-vínculo, así que siempre puedes volver a ver qué incluyó.
+**Conciliar** es para cuadrar una cuenta con tu banco a fin de mes. En *Cuentas* eliges *Conciliar*,
+escribes el saldo real que dice el banco (si importaste una cartola, ya viene puesto) y Sigma te
+muestra la diferencia con lo que ella calculó. Confirmas ahí mismo los movimientos que faltaban por
+revisar y cierras. Si queda una diferencia, puedes registrar un ajuste. Cada cierre queda en el
+historial y siempre puedes abrirlo para ver qué movimientos selló.
 
 **Movimientos** muestra un mes a la vez, con sus totales de ingresos, gastos y balance. El
 buscador de arriba mira en todo tu historial, no solo en el mes que tienes a la vista, y no

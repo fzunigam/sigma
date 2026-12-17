@@ -7,6 +7,7 @@ import { api, ApiError } from '../lib/api';
 import * as bridge from '../lib/bridge';
 import { backupLabel, fileSize, shortPath } from '../lib/format';
 import type { BackupFile, DatabaseStatus } from '../lib/types';
+import { CategoriasCard } from './Categorias';
 
 interface Props {
   database: DatabaseStatus;
@@ -46,7 +47,9 @@ export function Ajustes({ database, onDatabaseChanged, notify }: Props) {
 
   return (
     <Page>
-      <PageHeader title="Ajustes" hint="Dónde viven tus datos y cómo se respaldan." />
+      <PageHeader title="Ajustes" hint="Categorías, dónde viven tus datos y cómo se respaldan." />
+
+      <CategoriasCard notify={notify} />
 
       {database.locked_by && (
         <div

@@ -76,16 +76,6 @@ def set_database_path(path: Path) -> dict[str, Any]:
     return save_settings(settings)
 
 
-def forget_database(path: Path) -> dict[str, Any]:
-    """Drop a database from the recents, and from the current slot if it is there."""
-    resolved = str(Path(path).expanduser().resolve())
-    settings = load_settings()
-    settings["recent"] = [item for item in settings["recent"] if item != resolved]
-    if settings["database_path"] == resolved:
-        settings["database_path"] = None
-    return save_settings(settings)
-
-
 def recent_databases() -> list[Path]:
     """Recently opened databases that still exist on disk."""
     return [Path(item) for item in load_settings()["recent"] if Path(item).exists()]

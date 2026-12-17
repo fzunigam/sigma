@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CreditCard, MoreHorizontal, Plus, Wallet } from 'lucide-react';
+import { CreditCard, MoreHorizontal, Plus, Scale, Wallet } from 'lucide-react';
 import { Card, Page, PageHeader, SectionHeader } from '../components/Card';
 import { Button } from '../components/Button';
 import { Money } from '../components/Money';
@@ -8,18 +8,21 @@ import { Field, Select } from '../components/Field';
 import { api, ApiError } from '../lib/api';
 import { money } from '../lib/format';
 import type { Account, Summary } from '../lib/types';
+import { ConciliarHistorial } from './ConciliarHistorial';
 import { EditarCuenta, NuevaCuenta } from './CuentaModales';
+import { reconciliationStatus } from './ResumenBandeja';
 
 interface Props {
   summary: Summary;
   onChanged: () => void;
+  onReconcile: (accountId: string) => void;
   notify: { success: (text: string) => void; error: (text: string) => void };
 }
 
-export function Cuentas({ summary, onChanged, notify }: Props) {
+export function Cuentas({ summary, onChanged, onReconcile, notify }: Props) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
-  const { accounts, preferences } = summary;
+  const { accounts, preferences, last_reconciled: closed } = summary;
 
   async function savePreferences(patch: Partial<typeof preferences>) {
     try {
@@ -73,8 +76,19 @@ export function Cuentas({ summary, onChanged, notify }: Props) {
                         ? `Cupo total ${money(account.credit_limit)}`
                         : 'Tarjeta de crédito · sin cupo definido'
                       : 'Cuenta de saldo'}
+                    {' · '}
+                    {reconciliationStatus(closed[account.id]).text}
                   </p>
                 </div>
+
+                <Button
+                  size="sm"
+                  icon={<Scale size={12} />}
+                  onClick={() => onReconcile(account.id)}
+                  aria-label={`Conciliar ${account.name}`}
+                >
+                  Conciliar
+                </Button>
 
                 <div className="text-right shrink-0 mr-1">
                   <Money amount={account.balance} className="block text-body font-medium" />
@@ -97,6 +111,8 @@ export function Cuentas({ summary, onChanged, notify }: Props) {
           </ul>
         )}
       </Card>
+
+      {accounts.length > 0 && <ConciliarHistorial />}
 
       {accounts.length > 0 && (
         <Card>

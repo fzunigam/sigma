@@ -67,16 +67,6 @@ def test_recents_hide_files_that_no_longer_exist(tmp_path: Path):
     assert settings.load_settings()["recent"] != []
 
 
-def test_forgetting_a_database_clears_it_everywhere(tmp_path: Path):
-    path = tmp_path / "uno.db"
-    path.touch()
-    settings.set_database_path(path)
-
-    settings.forget_database(path)
-
-    assert settings.database_path() is None
-    assert settings.recent_databases() == []
-
 
 def test_theme_round_trip():
     settings.set_theme("light")

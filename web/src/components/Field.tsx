@@ -2,10 +2,14 @@ import { forwardRef } from 'react';
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
 import { dateInputLabel, plainNumber } from '../lib/format';
 
-const CONTROL = `w-full h-10 px-3 bg-canvas border border-line rounded-[var(--radius-control)]
+const CONTROL = `px-3 bg-field border border-field-line rounded-[var(--radius-control)]
   text-sm text-text placeholder:text-text-subtle transition-colors
   hover:border-line-strong focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft
   disabled:opacity-50`;
+
+/** Controls are 40 px tall unless the caller sets a height of its own. */
+const control = (className: string) =>
+  `${CONTROL} ${/(^|\s)h-/.test(className) ? '' : 'h-10'} ${/(^|\s)w-/.test(className) ? '' : 'w-full'} ${className}`;
 
 interface LabelProps {
   label: string;
@@ -28,7 +32,7 @@ export function Field({ label, htmlFor, hint, children }: LabelProps) {
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   function Input({ className = '', ...rest }, ref) {
-    return <input {...rest} ref={ref} className={`${CONTROL} ${className}`} />;
+    return <input {...rest} ref={ref} className={control(className)} />;
   },
 );
 
@@ -48,7 +52,7 @@ export const DateInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
           type="date"
           value={value}
           disabled={disabled}
-          className={`${CONTROL} ${className} text-transparent caret-transparent`}
+          className={`${control(className)} text-transparent caret-transparent`}
         />
         <span
           className={`pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm tnum
@@ -88,7 +92,7 @@ export const AmountInput = forwardRef<HTMLInputElement, AmountProps>(function Am
         value={value ? plainNumber(Number(value)) : ''}
         onChange={(event) => onValueChange(onlyDigits(event.target.value))}
         inputMode="numeric"
-        className={`${CONTROL} pl-7 tnum text-right font-medium ${className}`}
+        className={control(`pl-7 tnum text-right font-medium ${className}`)}
       />
     </div>
   );
@@ -103,7 +107,7 @@ function onlyDigits(raw: string): string {
 }
 
 export function Select({ className = '', ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...rest} className={`${CONTROL} pr-8 cursor-pointer ${className}`} />;
+  return <select {...rest} className={control(`pr-8 cursor-pointer ${className}`)} />;
 }
 
 interface CheckboxProps {
@@ -155,7 +159,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className="grid gap-1 p-1 bg-canvas border border-line rounded-[var(--radius-control)]"
+      className="grid gap-1 p-1 bg-field border border-field-line rounded-[var(--radius-control)]"
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((option) => {

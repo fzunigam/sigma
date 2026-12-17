@@ -11,6 +11,7 @@ Every method returns a plain dict so the frontend can treat a cancelled dialog
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,50 @@ class Bridge:
             save_filename="finanzas.db",
         )
         return {"path": result}
+
+    def export_movements(
+        self,
+        date_from: str,
+        date_to: str,
+        account_id: str | None = None,
+        category_id: str | None = None,
+    ) -> dict[str, str | None]:
+        """Ask where to save a CSV of the movements of a period, and write it there.
+
+        WKWebView does not download files on its own, and the content never has
+        to pass through JavaScript: the file is built here from the open
+        database. Answers ``{"path": None}`` if the dialog is cancelled and an
+        ``error`` in Spanish if the request itself was wrong.
+        """
+        import webview
+
+        from sigma import database
+        from sigma.db.errors import SigmaError
+        from sigma.services import reports
+
+        if self._window is None:
+            return {"path": None}
+        try:
+            first, last = date.fromisoformat(date_from), date.fromisoformat(date_to)
+            content = reports.export_csv(
+                database.require_current(), first, last, account_id or None, category_id or None
+            )
+        except (ValueError, SigmaError) as exc:
+            return {"path": None, "error": str(exc)}
+
+        chosen = self._window.create_file_dialog(
+            webview.SAVE_DIALOG,
+            directory=str(Path.home() / "Downloads"),
+            save_filename=reports.export_filename(first, last),
+            file_types=("Archivo CSV (*.csv)",),
+        )
+        if not chosen:
+            return {"path": None}
+        target = Path(chosen[0] if isinstance(chosen, (list, tuple)) else chosen)
+        if target.suffix.lower() != ".csv":
+            target = target.with_name(target.name + ".csv")
+        target.write_bytes(content)
+        return {"path": str(target)}
 
     def open_releases(self) -> dict[str, bool]:
         """Open the downloads page in the default browser.

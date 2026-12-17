@@ -1,6 +1,7 @@
 # 0003 — "Conciliación" en vez de "render"
 
-**Estado:** aceptada · 2026-07-24
+**Estado:** aceptada · 2026-07-24 · el modelo (lote global) fue reemplazado por
+[0008](0008-conciliacion-por-cuenta.md); el nombre y el vínculo movimiento → conciliación siguen
 
 ## Contexto
 

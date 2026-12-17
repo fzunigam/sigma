@@ -40,6 +40,9 @@ MENUS: list[tuple[str, list[tuple[str, str, str, int] | None]]] = [
         "Archivo",
         [
             ("Nuevo movimiento", "new", "n", 0),
+            ("Importar cartola…", "go:importar", "i", 0),
+            None,
+            ("Buscar o ir a…", "palette", "k", 0),
             ("Buscar movimientos", "find", "f", 0),
         ],
     ),
@@ -49,8 +52,19 @@ MENUS: list[tuple[str, list[tuple[str, str, str, int] | None]]] = [
             ("Resumen", "go:resumen", "1", 0),
             ("Movimientos", "go:movimientos", "2", 0),
             ("Cuentas", "go:cuentas", "3", 0),
+            ("Reportes", "go:reportes", "4", 0),
+            None,
+            ("Importar", "go:importar", "5", 0),
+            ("Reglas", "go:reglas", "6", 0),
+            ("Recurrentes", "go:recurrentes", "7", 0),
             None,
             ("Ajustes", "go:ajustes", ",", 0),
+        ],
+    ),
+    (
+        "Ayuda",
+        [
+            ("Atajos de teclado", "shortcuts", "/", 0),
         ],
     ),
 ]

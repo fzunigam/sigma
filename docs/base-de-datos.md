@@ -63,23 +63,56 @@ y se ignora, para que un cierre brusco no deje una advertencia permanente.
 ```sql
 accounts(
     id TEXT PK, name, kind CHECK (kind IN ('debit','credit')),
-    balance INT, credit_limit INT, created_at, deleted_at)
+    balance INT, credit_limit INT, institution DEFAULT '', created_at, deleted_at)
+
+categories(
+    id TEXT PK, name, kind CHECK (kind IN ('expense','income','both')) DEFAULT 'expense',
+    color DEFAULT 'slate', sort_order INT, created_at, deleted_at)
+
+import_batches(
+    id TEXT PK, source, account_id → accounts NULL, filename DEFAULT '',
+    statement_end_date, statement_balance INT, total_rows INT,
+    imported_count INT, skipped_count INT, created_at)
+
+rules(
+    id TEXT PK, name, priority INT DEFAULT 100, enabled INT DEFAULT 1,
+    match_field DEFAULT 'raw_description',
+    match_type CHECK (match_type IN ('contains','starts_with','exact','regex')),
+    match_value, account_id → accounts NULL,
+    kind_filter CHECK (kind_filter IN ('expense','income')),
+    set_description, set_category_id → categories NULL,
+    set_transfer_account_id → accounts NULL, auto_confirm INT DEFAULT 0, created_at)
 
 movements(
     id TEXT PK, kind CHECK (kind IN ('expense','income')),
     amount INT CHECK (amount > 0), description,
+    raw_description DEFAULT '',
     account_id → accounts, date,
+    category_id → categories NULL,
+    notes DEFAULT '',
+    review_status CHECK (review_status IN ('to_review','confirmed')) DEFAULT 'confirmed',
     pending INT DEFAULT 1,
     reconciliation_id → reconciliations NULL,
+    import_batch_id → import_batches NULL,
+    import_hash,
     created_at, deleted_at)
 
 transfers(
     id TEXT PK, from_account → accounts, to_account → accounts,
     amount INT CHECK (amount > 0), description DEFAULT '',
+    notes DEFAULT '', review_status DEFAULT 'confirmed',
+    import_batch_id → import_batches NULL, import_hash,
+    secondary_import_hash, linked INT DEFAULT 0,
     date, created_at, deleted_at)
 
+recurring_marks(
+    key TEXT PK, status CHECK IN ('confirmed','dismissed'),
+    label, created_at)
+
 reconciliations(
-    id TEXT PK, net_amount INT, movement_count INT, date, created_at)
+    id TEXT PK, net_amount INT, movement_count INT, date, created_at,
+    account_id → accounts NULL, statement_balance INT NULL,
+    calculated_balance INT NULL, difference INT NULL, notes DEFAULT '')
 
 meta(key TEXT PK, value TEXT)
 ```
@@ -90,6 +123,42 @@ En una cuenta de saldo (`debit`), `balance` es lo que tienes. En una tarjeta (`c
 es lo que **debes**, y `credit_limit` es el máximo. Por eso el signo se invierte: un gasto con la
 tarjeta sube `balance`, y pagarla lo baja. La API expone además un campo calculado `available`,
 que es el saldo en una y el cupo restante en la otra.
+
+### Categorías
+
+Son planas y opcionales: un movimiento puede no tener ninguna. `kind` dice para qué movimientos se
+ofrece (gastos, ingresos o ambos), pero solo ordena las opciones: no impide archivar un ingreso
+bajo una categoría de gastos. Los colores son siete tonos de la paleta (`--cat-*`) que evitan
+verde, rojo y ámbar. **Archivar** marca `deleted_at` y deja la categoría puesta en los movimientos
+que ya la tenían, así un mes pasado se ve igual; solo deja de ofrecerse para movimientos nuevos.
+Un archivo nuevo trae un conjunto inicial sobrio; uno existente que pasa a la versión 5 **no**
+recibe categorías (se pueden agregar desde el servidor con `POST /api/categories/defaults`, que no
+hace nada si ya hay alguna).
+
+### Por revisar y confirmado
+
+`review_status` dice si alguien ya miró un movimiento o traspaso. `raw_description` guarda el texto
+tal como llegó (una línea de cartola, más adelante) y no cambia al editar `description`.
+
+Mientras la conciliación 1.x siga viva, `movements.pending` y `review_status` son **la misma
+marca**: pendiente es `to_review` y no pendiente es `confirmed`. Cada escritura actualiza las dos,
+y si llegan ambas, manda `review_status`. Los traspasos solo tienen `review_status`. La conciliación
+por cuenta (Fase 3) sigue sellando las dos; `pending` queda como espejo y podrá retirarse en una
+versión futura.
+
+### Conciliaciones
+
+Una conciliación nueva cierra **una cuenta** a una fecha de corte: guarda el saldo que dijo el banco
+(`statement_balance`; en una tarjeta, el cupo utilizado, o sea lo que se debe), el que calculó Sigma
+a esa fecha (`calculated_balance`) y `difference = statement_balance - calculated_balance`. Los
+movimientos de la cuenta hasta el corte quedan con su `reconciliation_id`. Si se pidió un ajuste, es
+un movimiento normal con descripción «Ajuste de conciliación», sellado en el mismo cierre. Las de
+Sigma 1.x tienen `account_id` y los tres saldos en `NULL`. Ver
+[0008](decisiones/0008-conciliacion-por-cuenta.md).
+
+El saldo de una cuenta *a una fecha* no se guarda: se reconstruye restando del saldo actual lo que
+movimientos y traspasos hicieron después. Los reportes de patrimonio mes a mes usan la misma
+aritmética.
 
 ### Fechas
 
@@ -116,6 +185,22 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 2 | `transfers.description` |
 | 3 | Cuentas de inversión (Sigma 1.3.0). Un archivo que no pasó por 1.3.0 se salta este paso |
 | 4 | Se retiran las inversiones: se borran sus tablas, y cada cuenta `investment` pasa a `debit` (archivada si su saldo en pesos es 0). Ver [0006](decisiones/0006-retirar-inversiones.md) |
+| 5 | Sigma 2.0: tabla `categories`; `movements.category_id`, `raw_description`, `notes` y `review_status`; `transfers.notes` y `review_status`. Lo que estaba pendiente pasa a «por revisar» y no se inventan categorías. El paso es idempotente (revisa si cada columna ya existe) |
+| 6 | Sigma 2.0 Fase 2: tablas `import_batches` y `rules`; `import_batch_id` e `import_hash` (con índice único parcial sobre filas activas) en `movements` y `transfers`; `accounts.institution` para autodetectar cuentas al importar |
+| 7 | Sigma 2.0 Fase 3: `reconciliations.account_id`, `statement_balance`, `calculated_balance`, `difference` y `notes`, todas opcionales para no tocar las conciliaciones 1.x; índices sobre `reconciliations(account_id, date)` y `movements(reconciliation_id)`. Idempotente |
+| 8 | Sigma 2.0 Fase 4: `transfers.secondary_import_hash` (índice único parcial) y `transfers.linked`; tabla `recurring_marks`. Idempotente |
+
+Los pasos 5 a 8 son idempotentes: revisan si cada columna u objeto ya existe antes de crearlo.
+
+### Traspasos vinculados
+
+Un traspaso con `linked = 1` nació de juntar dos movimientos sueltos de cuentas distintas (el
+gasto en una y el ingreso en la otra), no de registrarlo como traspaso. Conserva **los dos hashes
+de importación**: `import_hash` el del lado que sale y `secondary_import_hash` el del lado que
+entra, ambos con índice único parcial. Así, volver a importar cualquiera de las dos cartolas
+reconoce la fila como ya importada. Al separarlo se recrean los dos movimientos, por revisar y
+con sus hashes. Los traspasos vinculados tienen `import_batch_id` vacío: «Deshacer importación»
+no los toca.
 
 ## Migración desde la versión anterior
 

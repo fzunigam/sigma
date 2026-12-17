@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { money, signedMoney } from '../lib/format';
+import { compactMoney, money, signedMoney } from '../lib/format';
 
 type Tone = 'auto' | 'neutral' | 'positive' | 'negative';
 
@@ -14,6 +14,8 @@ interface Props {
   figure?: boolean;
   /** Glide to a new value instead of jumping; for headline figures only. */
   animate?: boolean;
+  /** `$1,2M` / `$340K`, for chart axes and tight spaces. Never with `signed`. */
+  compact?: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export function Money({
   className = '',
   animate = false,
   figure = false,
+  compact = false,
 }: Props) {
   const shown = useGlide(amount, animate);
   const resolved =
@@ -40,7 +43,7 @@ export function Money({
         ? 'text-negative'
         : 'text-text';
 
-  const text = signed ? signedMoney(shown) : money(shown);
+  const text = compact ? compactMoney(shown) : signed ? signedMoney(shown) : money(shown);
 
   return (
     <span data-selectable className={`tnum ${colour} ${className}`}>
