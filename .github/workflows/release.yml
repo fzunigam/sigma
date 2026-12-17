@@ -160,5 +160,6 @@ jobs:
           gh release create "${{ github.ref_name }}" \
             Sigma-AppleSilicon.app.zip \
             Sigma-Windows-x64.zip \
+            --repo "${{ github.repository }}" \
             --title "Sigma ${{ github.ref_name }}" \
             --notes-file notes.md
