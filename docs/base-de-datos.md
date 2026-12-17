@@ -65,10 +65,18 @@ accounts(
     id TEXT PK, name, kind CHECK (kind IN ('debit','credit')),
     balance INT, credit_limit INT, created_at, deleted_at)
 
+categories(
+    id TEXT PK, name, kind CHECK (kind IN ('expense','income','both')) DEFAULT 'expense',
+    color DEFAULT 'slate', sort_order INT, created_at, deleted_at)
+
 movements(
     id TEXT PK, kind CHECK (kind IN ('expense','income')),
     amount INT CHECK (amount > 0), description,
+    raw_description DEFAULT '',
     account_id → accounts, date,
+    category_id → categories NULL,
+    notes DEFAULT '',
+    review_status CHECK (review_status IN ('to_review','confirmed')) DEFAULT 'confirmed',
     pending INT DEFAULT 1,
     reconciliation_id → reconciliations NULL,
     created_at, deleted_at)
@@ -76,6 +84,7 @@ movements(
 transfers(
     id TEXT PK, from_account → accounts, to_account → accounts,
     amount INT CHECK (amount > 0), description DEFAULT '',
+    notes DEFAULT '', review_status DEFAULT 'confirmed',
     date, created_at, deleted_at)
 
 reconciliations(
@@ -90,6 +99,27 @@ En una cuenta de saldo (`debit`), `balance` es lo que tienes. En una tarjeta (`c
 es lo que **debes**, y `credit_limit` es el máximo. Por eso el signo se invierte: un gasto con la
 tarjeta sube `balance`, y pagarla lo baja. La API expone además un campo calculado `available`,
 que es el saldo en una y el cupo restante en la otra.
+
+### Categorías
+
+Son planas y opcionales: un movimiento puede no tener ninguna. `kind` dice para qué movimientos se
+ofrece (gastos, ingresos o ambos), pero solo ordena las opciones: no impide archivar un ingreso
+bajo una categoría de gastos. Los colores son siete tonos de la paleta (`--cat-*`) que evitan
+verde, rojo y ámbar. **Archivar** marca `deleted_at` y deja la categoría puesta en los movimientos
+que ya la tenían, así un mes pasado se ve igual; solo deja de ofrecerse para movimientos nuevos.
+Un archivo nuevo trae un conjunto inicial sobrio; uno existente que pasa a la versión 5 **no**
+recibe categorías (se pueden agregar desde el servidor con `POST /api/categories/defaults`, que no
+hace nada si ya hay alguna).
+
+### Por revisar y confirmado
+
+`review_status` dice si alguien ya miró un movimiento o traspaso. `raw_description` guarda el texto
+tal como llegó (una línea de cartola, más adelante) y no cambia al editar `description`.
+
+Mientras la conciliación 1.x siga viva, `movements.pending` y `review_status` son **la misma
+marca**: pendiente es `to_review` y no pendiente es `confirmed`. Cada escritura actualiza las dos,
+y si llegan ambas, manda `review_status`. Los traspasos solo tienen `review_status`. La Fase 3
+reemplazará la conciliación y entonces `pending` podrá retirarse.
 
 ### Fechas
 
@@ -116,6 +146,7 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 2 | `transfers.description` |
 | 3 | Cuentas de inversión (Sigma 1.3.0). Un archivo que no pasó por 1.3.0 se salta este paso |
 | 4 | Se retiran las inversiones: se borran sus tablas, y cada cuenta `investment` pasa a `debit` (archivada si su saldo en pesos es 0). Ver [0006](decisiones/0006-retirar-inversiones.md) |
+| 5 | Sigma 2.0: tabla `categories`; `movements.category_id`, `raw_description`, `notes` y `review_status`; `transfers.notes` y `review_status`. Lo que estaba pendiente pasa a «por revisar» y no se inventan categorías. El paso es idempotente (revisa si cada columna ya existe) |
 
 ## Migración desde la versión anterior
 

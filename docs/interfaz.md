@@ -32,14 +32,21 @@ del ícono de la app. No uses grises puros ni otro tono para fondos, bordes o te
 
 | Token | Para qué |
 |---|---|
-| `--canvas` | Fondo de la ventana |
-| `--surface` / `--surface-hover` | Tarjetas y su estado al pasar el cursor |
+| `--sidebar` / `--canvas` | Barra lateral y fondo de la ventana |
+| `--surface` / `--surface-hover` | Tarjetas, panel de la lista y su estado al pasar el cursor |
+| `--surface-raised` | El inspector: la capa más cercana |
+| `--field` / `--field-line` | Campos de formulario: siempre enmarcados, un poco más hundidos que su panel |
+| `--cat-*` | Siete tonos de categoría (grafito, azul, celeste, índigo, violeta, magenta, arena); nunca verde, rojo ni ámbar |
 | `--line` / `--line-strong` | Bordes de un pelo, y su versión de énfasis |
 | `--text` / `--text-muted` / `--text-subtle` | Los tres niveles de texto, y son suficientes |
 | `--accent` / `--accent-soft` | La única acción destacada por pantalla |
 | `--positive` / `--negative` | Exclusivamente el signo del dinero |
-| `--caution` | Advertencias (bloqueo del archivo, pendiente de conciliar) |
+| `--caution` | Advertencias (bloqueo del archivo) y el punto de «por revisar» |
 | `--brand-ink-top` / `--brand-ink-bottom` / `--brand-mark` | Solo el logo; iguales en los dos temas |
+
+Las superficies van escalonadas: barra lateral < lienzo < lista < inspector, cada una un paso más
+cerca de ti. Los paneles grandes (`--radius-panel`) llevan sombra (`--shadow-panel`). La fila de una
+lista mide 46 px.
 
 Hay tema oscuro y claro; el oscuro es el que viene por defecto. El tema se aplica con
 `data-theme` en `<html>` y se guarda en los ajustes de la aplicación.
@@ -80,14 +87,45 @@ cerrado (`tracking-tight`). No hay lema, otra fuente ni versión del nombre en m
 - Si cambia el dibujo, se cambia en `assets/logo.svg` y en `Logo.tsx` a la vez: son el mismo
   trazo.
 
+## Estructura de la ventana
+
+**Barra lateral:** logo, **Saldos** en vivo (un clic filtra Movimientos por esa cuenta; `+` crea una
+cuenta; los saldos son texto neutro, nunca verde ni rojo), navegación (Resumen, Movimientos con una
+insignia de «por revisar», Cuentas, Ajustes) y, al pie, el nombre del `.db`, la versión y el tema.
+Reportes, Importar y Reglas no aparecen hasta que existan: no hay enlaces muertos.
+
+**Barra superior:** el buscador-paleta (`⌘K`) y `+ Nuevo` (`⌘N`). La paleta salta de vista, filtra
+Movimientos por cuenta o categoría, busca texto y abre un registro nuevo.
+
+**Registro rápido (`⌘N`):** un diálogo con monto, fecha, descripción, cuenta, categoría opcional y
+notas, para Gasto, Ingreso o Traspaso. Lo que se registra ahí queda confirmado.
+
+## Movimientos (maestro-detalle)
+
+Encabezado con mes o rango, pestañas con contador (Todos, Gastos, Ingresos, Traspasos, Por revisar,
+Sin categoría), búsqueda y filtros (cuenta, categoría, orden). A la izquierda la lista agrupada por
+día con el neto de cada uno; a la derecha el **inspector**, que guarda cada campo al salir de él y
+cuyo botón *Confirmar* (`↵`) marca la fila como revisada y pasa a la siguiente pendiente. Al pie,
+los atajos y los totales del filtro activo.
+
+| Tecla | Acción |
+|---|---|
+| `J` / `K` (o flechas) | Moverse por la lista |
+| `Espacio` | Marcar o desmarcar la fila (aparece la barra de acciones en lote) |
+| `↵` | Confirmar la fila abierta y avanzar |
+| `Esc` | Quitar la selección |
+
+Escribir en la búsqueda deja de usar el mes y mira todo el historial. Confirmar y categorizar
+actualizan la lista antes de que el servidor responda y se deshacen si este lo rechaza.
+
 ## Componentes
 
 `web/src/components/` — `Button`, `Card` + `SectionHeader` + `PageHeader`, `Field` (con `Input`,
 `AmountInput`, `Select`, `Checkbox`, `Segmented`), `Modal`, `Money`, `ActivityList`, `EmptyState`,
-`Logo`, `Sidebar`, `Toaster`.
+`Logo`, `Sidebar`, `TopBar`, `CommandPalette`, `CategorySelect`, `CategoryDot`, `ActivityRow`, `Toaster`.
 
-Antes de escribir una pieza nueva, revisa si alguna de esas ya sirve. `ActivityList` en
-particular es el único lugar donde se dibuja un movimiento, y lo usan tanto Resumen como
+Antes de escribir una pieza nueva, revisa si alguna de esas ya sirve. `ActivityRow` es el único
+lugar donde se dibuja un movimiento; lo usan `ActivityList` (Resumen) y la lista agrupada de
 Movimientos.
 
 ## Errores

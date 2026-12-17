@@ -55,7 +55,7 @@ porque es una sola consulta que une ambas tablas.
 **`sigma/database.py`** — El ciclo de vida del *archivo*: crear, abrir, migrar, restaurar. Aquí
 viven las reglas de seguridad para carpetas sincronizadas, en un solo lugar.
 
-**`sigma/api.py`** — Traduce HTTP a llamadas de `sigma/db/`. No tiene lógica de negocio propia,
+**`sigma/api.py` y `sigma/routers/`** — Traducen HTTP a llamadas de `sigma/db/` (un router por tema; `api.py` los arma y maneja los errores). No tiene lógica de negocio propia,
 salvo resolver la cuenta por defecto cuando la interfaz no manda una.
 
 **`sigma/updates.py`** — Pregunta a GitHub cuál es la última versión publicada. Vive aparte y en

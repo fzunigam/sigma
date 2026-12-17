@@ -5,6 +5,30 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+### Added
+- **Categorías.** Cada movimiento puede tener una categoría opcional, con nombre, tipo (gastos,
+  ingresos o ambos) y uno de siete colores. Se crean, editan y archivan en Ajustes; archivar no
+  cambia los movimientos que ya la usan. Los archivos nuevos traen un conjunto inicial; los que ya
+  existen no reciben categorías que no pidieron.
+- **Movimientos en dos paneles.** La lista agrupada por día a la izquierda y el movimiento abierto
+  a la derecha, que se edita en el lugar. Pestañas con contador (Todos, Gastos, Ingresos,
+  Traspasos, Por revisar, Sin categoría), filtros por cuenta y categoría, orden, rango de fechas y
+  totales del filtro al pie.
+- **Por revisar y confirmar.** Cada movimiento y traspaso puede quedar por revisar o confirmado.
+  `↵` confirma el abierto y salta al siguiente pendiente; `J`/`K` recorren la lista, `Espacio`
+  marca varias filas para confirmarlas o categorizarlas juntas.
+- **Notas** en movimientos y traspasos.
+- **Paleta `⌘K`** para saltar de pantalla, filtrar por cuenta o categoría y buscar, y **registro
+  rápido `⌘N`** para anotar un gasto, ingreso o traspaso desde cualquier pantalla.
+- **Saldos en la barra lateral**; un clic en una cuenta muestra sus movimientos.
+
+### Changed
+- Nuevo aspecto de la ventana: superficies escalonadas, paneles redondeados, campos siempre
+  enmarcados y filas de 46 px.
+- Las listas muestran la categoría de cada movimiento; el punto ámbar ahora significa «por
+  revisar».
+- ⌘N abre el registro rápido en lugar de ir al formulario de Resumen.
+
 ## [1.6.0] - 2026-10-26
 
 ### Added

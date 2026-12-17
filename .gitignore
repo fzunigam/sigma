@@ -24,6 +24,15 @@ web/node_modules/
 *.db.lock
 .sigma-backups/
 
+# Bank statements and personal exports (tests must use synthetic data only)
+*.xlsx
+*.xls
+*.csv
+*.ofx
+*.qfx
+*.pdf
+!tests/fixtures/**
+
 # Editor
 .vscode/
 
