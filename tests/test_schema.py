@@ -392,5 +392,147 @@ def test_upgrading_a_1_0_file_skips_the_investment_steps(tmp_path: Path):
     make_version_1_database(path)
     accounts.create_account(path, "wallet", "Efectivo", "debit", balance=10_000)
 
-    assert schema.upgrade_database(path) == 4
+    assert schema.upgrade_database(path) == schema.SCHEMA_VERSION
     assert accounts.get_account(path, "wallet")["deleted_at"] is None
+
+
+# --- Version 5: categories, notes and review status -------------------------
+
+V4_MOVEMENTS = """
+CREATE TABLE movements (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    description TEXT NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id),
+    date TEXT NOT NULL,
+    pending INTEGER NOT NULL DEFAULT 1,
+    reconciliation_id TEXT REFERENCES reconciliations(id),
+    created_at TEXT NOT NULL,
+    deleted_at TEXT)
+"""
+V4_TRANSFERS = """
+CREATE TABLE transfers (
+    id TEXT PRIMARY KEY,
+    from_account TEXT NOT NULL REFERENCES accounts(id),
+    to_account TEXT NOT NULL REFERENCES accounts(id),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    description TEXT NOT NULL DEFAULT '',
+    date TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT)
+"""
+
+
+def make_version_4_database(path: Path) -> None:
+    """A file as Sigma 1.6.0 left it: no categories, notes or review status."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("DROP INDEX idx_movements_category")
+        conn.execute("DROP INDEX idx_movements_review")
+        for table, ddl in (("movements", V4_MOVEMENTS), ("transfers", V4_TRANSFERS)):
+            conn.execute("DROP TABLE " + table)
+            conn.execute(ddl)
+        conn.execute("DROP TABLE categories")
+        conn.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
+
+
+def seed_v4_rows(path: Path) -> None:
+    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=50_000)
+    accounts.create_account(path, "bank", "Banco", "debit")
+    with transaction(path) as conn:
+        for id_, pending in (("m1", 1), ("m2", 0)):
+            conn.execute(
+                "INSERT INTO movements (id, kind, amount, description, account_id, date,"
+                " pending, created_at) VALUES (?, 'expense', 1000, 'Café', 'wallet',"
+                " '2026-12-01', ?, '2026-12-01T10:00:00')",
+                (id_, pending),
+            )
+        conn.execute(
+            "INSERT INTO transfers (id, from_account, to_account, amount, date, created_at)"
+            " VALUES ('t1', 'wallet', 'bank', 500, '2026-12-02', '2026-12-02T10:00:00')"
+        )
+
+
+def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
+    from sigma.db import categories
+
+    assert schema.schema_version(db) == SCHEMA_VERSION == 5
+    names = [c["name"] for c in categories.list_categories(db)]
+    assert "Supermercado" in names and "Sueldo" in names
+
+
+def test_upgrading_a_v4_file_adds_the_new_columns(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    assert schema.schema_version(path) == 4
+
+    assert schema.upgrade_database(path) == 5
+
+    with transaction(path) as conn:
+        movement_cols = {r["name"] for r in conn.execute("PRAGMA table_info(movements)")}
+        transfer_cols = {r["name"] for r in conn.execute("PRAGMA table_info(transfers)")}
+        assert "categories" in schema._table_names(conn)
+    assert {"category_id", "raw_description", "notes", "review_status"} <= movement_cols
+    assert {"notes", "review_status"} <= transfer_cols
+
+
+def test_upgrading_a_v4_file_maps_pending_to_review_status(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    by_id = {a["id"]: a for a in movements.list_activity(path)}
+    assert by_id["m1"]["review_status"] == "to_review"
+    assert by_id["m2"]["review_status"] == "confirmed"
+    assert by_id["t1"]["review_status"] == "confirmed"
+    assert by_id["m1"]["category_id"] is None
+    assert by_id["m1"]["notes"] == ""
+
+
+def test_upgrading_a_v4_file_copies_the_description_to_raw_description(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    assert movements.get_movement(path, "m1")["raw_description"] == "Café"
+
+
+def test_upgrading_a_v4_file_does_not_invent_categories(tmp_path: Path):
+    from sigma.db import categories
+
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    assert categories.list_categories(path) == []
+    # ...but they can be offered afterwards, once, without overwriting anything.
+    assert categories.seed_defaults(path) > 0
+    assert categories.seed_defaults(path) == 0
+
+
+def test_upgrading_a_v4_file_keeps_balances_and_foreign_keys(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    seed_v4_rows(path)
+
+    schema.upgrade_database(path)
+
+    assert accounts.get_account(path, "wallet")["balance"] == 50_000
+    with transaction(path) as conn:
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("UPDATE movements SET review_status = 'nope' WHERE id = 'm1'")
+
+
+def test_upgrading_a_v4_file_twice_does_nothing(tmp_path: Path):
+    path = tmp_path / "v4.db"
+    make_version_4_database(path)
+    schema.upgrade_database(path)
+
+    assert schema.upgrade_database(path) == 5

@@ -284,3 +284,227 @@ def test_search_and_a_blank_term_are_not_the_same(db: Path, wallet):
 
     assert len(movements.list_activity(db, search="   ")) == 1
     assert len(movements.list_activity(db, search="zzz")) == 0
+
+
+# --- Categories, notes and review status ------------------------------------
+
+
+def test_a_movement_carries_category_notes_and_raw_description(db: Path, wallet: dict):
+    from sigma.db import categories
+
+    cat = categories.create_category(db, "Cafés", color="blue")
+    created = movements.create_movement(
+        db, "expense", 2_500, "Café", wallet["id"],
+        category_id=cat["id"], notes=" con Ana ", raw_description="COMPRA CAFE 123",
+    )
+
+    assert created["category_name"] == "Cafés" and created["category_color"] == "blue"
+    assert created["notes"] == "con Ana"
+    assert created["raw_description"] == "COMPRA CAFE 123"
+    assert created["description"] == "Café"
+
+
+def test_raw_description_defaults_to_what_was_typed_and_survives_edits(db: Path, wallet: dict):
+    created = movements.create_movement(db, "expense", 1_000, "Pan", wallet["id"])
+    edited = movements.update_movement(db, created["id"], description="Pan amasado")
+
+    assert edited["raw_description"] == "Pan"
+
+
+def test_review_status_and_pending_stay_in_step(db: Path, wallet: dict):
+    pending = movements.create_movement(db, "expense", 1_000, "A", wallet["id"])
+    assert (pending["pending"], pending["review_status"]) == (1, "to_review")
+
+    confirmed = movements.create_movement(
+        db, "expense", 1_000, "B", wallet["id"], review_status="confirmed"
+    )
+    assert (confirmed["pending"], confirmed["review_status"]) == (0, "confirmed")
+
+    legacy = movements.create_movement(db, "expense", 1_000, "C", wallet["id"], pending=False)
+    assert legacy["review_status"] == "confirmed"
+
+    flipped = movements.set_movement_pending(db, legacy["id"], True)
+    assert (flipped["pending"], flipped["review_status"]) == (1, "to_review")
+
+    back = movements.set_movement_review(db, legacy["id"], "confirmed")
+    assert (back["pending"], back["review_status"]) == (0, "confirmed")
+
+
+def test_review_status_wins_when_both_are_given(db: Path, wallet: dict):
+    created = movements.create_movement(db, "expense", 1_000, "A", wallet["id"])
+    updated = movements.update_movement(
+        db, created["id"], pending=True, review_status="confirmed"
+    )
+    assert (updated["pending"], updated["review_status"]) == (0, "confirmed")
+
+
+def test_an_invalid_review_status_is_rejected(db: Path, wallet: dict):
+    created = movements.create_movement(db, "expense", 1_000, "A", wallet["id"])
+    with pytest.raises(ValidationError, match="estado de revisión"):
+        movements.set_movement_review(db, created["id"], "maybe")
+
+
+def test_a_reconciled_movement_cannot_go_back_to_review(db: Path, wallet: dict):
+    from sigma.db import reconciliations
+
+    created = movements.create_movement(db, "expense", 1_000, "A", wallet["id"])
+    reconciliations.run_reconciliation(db)
+
+    after = movements.get_movement(db, created["id"])
+    assert after["review_status"] == "confirmed"
+    with pytest.raises(ValidationError, match="conciliado"):
+        movements.set_movement_review(db, created["id"], "to_review")
+
+
+def test_category_can_be_assigned_and_cleared(db: Path, wallet: dict):
+    from sigma.db import categories
+
+    cat = categories.create_category(db, "Cafés")
+    created = movements.create_movement(db, "expense", 1_000, "A", wallet["id"])
+
+    assigned = movements.update_movement(db, created["id"], category_id=cat["id"])
+    assert assigned["category_id"] == cat["id"]
+
+    untouched = movements.update_movement(db, created["id"], notes="nota")
+    assert untouched["category_id"] == cat["id"]
+
+    cleared = movements.update_movement(db, created["id"], category_id=None)
+    assert cleared["category_id"] is None
+
+
+def test_assigning_a_missing_category_is_not_found(db: Path, wallet: dict):
+    from sigma.db.errors import NotFound
+
+    with pytest.raises(NotFound):
+        movements.create_movement(db, "expense", 1_000, "A", wallet["id"], category_id="nope")
+
+
+@pytest.fixture
+def busy(db: Path, wallet: dict, card: dict):
+    """A small month with every kind of row, in two accounts and two categories."""
+    from sigma.db import categories, transfers
+
+    bank = accounts.create_account(db, "bank", "Banco", "debit")
+    food = categories.create_category(db, "Comida", color="blue")
+    pay = next(c for c in categories.list_categories(db) if c["name"] == "Sueldo")
+    ids = {
+        "cafe": movements.create_movement(
+            db, "expense", 2_000, "Café", wallet["id"], date="2026-12-03",
+            category_id=food["id"], review_status="confirmed",
+        )["id"],
+        "super": movements.create_movement(
+            db, "expense", 30_000, "Supermercado", card["id"], date="2026-12-05",
+            notes="para la semana",
+        )["id"],
+        "pay": movements.create_movement(
+            db, "income", 900_000, "Sueldo", wallet["id"], date="2026-12-01",
+            category_id=pay["id"], review_status="confirmed",
+        )["id"],
+        "old": movements.create_movement(
+            db, "expense", 1_000, "Pan", wallet["id"], date="2026-11-20",
+            review_status="confirmed",
+        )["id"],
+        "tr": transfers.create_transfer(
+            db, wallet["id"], bank["id"], 10_000, date="2026-12-06", description="ahorro"
+        )["id"],
+    }
+    return {"ids": ids, "food": food, "pay": pay}
+
+
+def descriptions(rows):
+    return [r["description"] for r in rows]
+
+
+def test_filter_by_kind(db: Path, busy):
+    assert descriptions(movements.list_activity(db, kind="income")) == ["Sueldo"]
+    assert len(movements.list_activity(db, kind="expense")) == 3
+    assert [r["record"] for r in movements.list_activity(db, kind="transfer")] == ["transfer"]
+
+
+def test_filter_by_account_matches_both_ends_of_a_transfer(db: Path, busy, wallet, card):
+    assert descriptions(movements.list_activity(db, account_id=card["id"])) == ["Supermercado"]
+    # The receiving end of a transfer finds it too, not only the sending one.
+    on_bank = movements.list_activity(db, account_id="bank")
+    assert [r["record"] for r in on_bank] == ["transfer"]
+
+
+def test_filter_by_category_and_uncategorized(db: Path, busy):
+    food = movements.list_activity(db, category_id=busy["food"]["id"])
+    assert descriptions(food) == ["Café"]
+
+    loose = movements.list_activity(db, uncategorized=True)
+    assert sorted(descriptions(loose)) == ["Pan", "Supermercado"]
+
+
+def test_filter_by_review_status(db: Path, busy):
+    waiting = movements.list_activity(db, review_status="to_review")
+    assert descriptions(waiting) == ["Supermercado"]
+
+
+def test_filter_by_date_range_and_month(db: Path, busy):
+    in_range = movements.list_activity(db, date_from="2026-12-02", date_to="2026-12-05")
+    assert sorted(descriptions(in_range)) == ["Café", "Supermercado"]
+    assert len(movements.list_activity(db, month="2026-11")) == 1
+
+
+def test_search_reaches_notes_and_category_names(db: Path, busy):
+    assert descriptions(movements.list_activity(db, search="semana")) == ["Supermercado"]
+    assert descriptions(movements.list_activity(db, search="COMIDA")) == ["Café"]
+
+
+def test_sorting(db: Path, busy):
+    by_amount = movements.list_activity(db, month="2026-12", sort="amount_desc")
+    assert by_amount[0]["description"] == "Sueldo"
+    oldest = movements.list_activity(db, sort="date_asc")
+    assert oldest[0]["description"] == "Pan"
+    with pytest.raises(ValidationError):
+        movements.list_activity(db, sort="random")
+
+
+def test_filters_combine(db: Path, busy):
+    rows = movements.list_activity(db, month="2026-12", kind="expense", uncategorized=True)
+    assert descriptions(rows) == ["Supermercado"]
+
+
+def test_counts_per_tab_follow_period_and_account(db: Path, busy, wallet):
+    counts = movements.activity_counts(db, month="2026-12")
+    assert counts == {
+        "all": 4, "expense": 2, "income": 1, "transfer": 1, "to_review": 1, "uncategorized": 1,
+    }
+
+    only_wallet = movements.activity_counts(db, month="2026-12", account_id=wallet["id"])
+    assert only_wallet["all"] == 3 and only_wallet["to_review"] == 0
+
+
+def test_bulk_confirms_and_categorises_in_one_step(db: Path, busy):
+    ids = [busy["ids"]["super"], busy["ids"]["tr"]]
+    assert movements.bulk_update(db, ids, review_status="confirmed") == 2
+    assert movements.activity_counts(db)["to_review"] == 0
+
+    movements.bulk_update(db, [busy["ids"]["super"]], category_id=busy["food"]["id"])
+    assert movements.get_movement(db, busy["ids"]["super"])["category_name"] == "Comida"
+
+    movements.bulk_update(db, [busy["ids"]["super"]], category_id=None)
+    assert movements.get_movement(db, busy["ids"]["super"])["category_id"] is None
+
+
+def test_bulk_is_all_or_nothing(db: Path, busy):
+    from sigma.db.errors import NotFound
+
+    with pytest.raises(NotFound):
+        movements.bulk_update(
+            db, [busy["ids"]["super"], "ghost"], review_status="confirmed"
+        )
+    assert movements.get_movement(db, busy["ids"]["super"])["review_status"] == "to_review"
+
+
+def test_bulk_needs_something_to_do(db: Path, busy):
+    with pytest.raises(ValidationError, match="al menos"):
+        movements.bulk_update(db, [], review_status="confirmed")
+    with pytest.raises(ValidationError, match="nada que cambiar"):
+        movements.bulk_update(db, [busy["ids"]["super"]])
+
+
+def test_counts_can_be_narrowed_to_one_category(db: Path, busy):
+    counts = movements.activity_counts(db, category_id=busy["food"]["id"])
+    assert counts["all"] == 1 and counts["uncategorized"] == 0

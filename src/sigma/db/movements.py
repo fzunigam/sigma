@@ -4,8 +4,8 @@ Writing a movement updates its account's balance, editing one rebuilds that
 change from scratch, and deleting one reverses exactly what it did. Amounts
 are whole Chilean pesos.
 
-The activity listing lives here because it is what the interface reads: one
-timeline with movements and transfers merged and sorted by date.
+The merged timeline the interface reads lives in :mod:`sigma.db.activity`; it is
+re-exported here because that is where callers have always looked for it.
 """
 
 from __future__ import annotations
@@ -14,15 +14,25 @@ from pathlib import Path
 from typing import Any
 
 from sigma.db.accounts import apply_balance_change, check_can_spend, require_account
-from sigma.db.connection import connect, fold, now, today, transaction
+from sigma.db.activity import (  # noqa: F401  (re-exported)
+    TRANSFER_LABEL,
+    activity_counts,
+    list_activity,
+    month_summary,
+)
+from sigma.db.categories import require_category
+from sigma.db.connection import connect, now, today, transaction
 from sigma.db.errors import NotFound, ValidationError
 from sigma.db.schema import new_id
 
-# How a transfer reads in the activity list. The note the user typed hangs off
-# this word, so searching "transferencia" finds every one of them.
-TRANSFER_LABEL = "Transferencia"
-
 MAX_DESCRIPTION = 200
+MAX_NOTES = 1000
+
+# Marks "this argument was not given", for fields where None is a real value
+# (a movement can be taken *out* of its category).
+UNSET: Any = object()
+
+REVIEW_STATUSES = ("to_review", "confirmed")
 
 
 def balance_delta(kind: str, account_kind: str, amount: int) -> int:
@@ -57,6 +67,34 @@ def clean_description(text: str, *, required: bool = True) -> str:
     return text[:MAX_DESCRIPTION]
 
 
+def clean_notes(text: str) -> str:
+    return text.strip()[:MAX_NOTES]
+
+
+def check_review_status(status: str) -> None:
+    if status not in REVIEW_STATUSES:
+        raise ValidationError("El estado de revisión debe ser 'to_review' o 'confirmed'.")
+
+
+def resolve_review(
+    current: str | None, review_status: str | None, pending: bool | None
+) -> tuple[str, int]:
+    """Settle ``review_status`` and its 1.x twin ``pending`` into one answer.
+
+    Until reconciliation is reworked the two flags mean the same thing — a
+    movement waiting to be looked at is a movement waiting to be reconciled — so
+    they are kept in step. ``review_status`` wins when both are given.
+    """
+    if review_status is not None:
+        check_review_status(review_status)
+        status = review_status
+    elif pending is not None:
+        status = "to_review" if pending else "confirmed"
+    else:
+        status = current or "confirmed"
+    return status, int(status == "to_review")
+
+
 # --- Movements -------------------------------------------------------------
 
 
@@ -67,11 +105,21 @@ def create_movement(
     description: str,
     account_id: str,
     date: str | None = None,
-    pending: bool = True,
+    pending: bool | None = None,
+    *,
+    category_id: str | None = None,
+    notes: str = "",
+    review_status: str | None = None,
+    raw_description: str | None = None,
 ) -> dict[str, Any]:
+    """Register a movement. ``raw_description`` is the text as it came in (a
+    bank statement line); it defaults to what the person typed."""
     _check_kind(kind)
     check_amount(amount)
     description = clean_description(description)
+    status, pending_flag = resolve_review(None, review_status, True if pending is None else pending)
+    if category_id:
+        require_category(db_path, category_id)
 
     account = require_account(db_path, account_id)
     if kind == "expense":
@@ -81,16 +129,21 @@ def create_movement(
     with transaction(db_path) as conn:
         conn.execute(
             "INSERT INTO movements"
-            " (id, kind, amount, description, account_id, date, pending, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " (id, kind, amount, description, raw_description, account_id, date, pending,"
+            "  review_status, category_id, notes, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 movement_id,
                 kind,
                 amount,
                 description,
+                raw_description if raw_description is not None else description,
                 account_id,
                 date or today(),
-                int(pending),
+                pending_flag,
+                status,
+                category_id or None,
+                clean_notes(notes),
                 now(),
             ),
         )
@@ -102,8 +155,10 @@ def create_movement(
 def get_movement(db_path: Path, movement_id: str) -> dict[str, Any]:
     with connect(db_path) as conn:
         row = conn.execute(
-            "SELECT m.*, a.name AS account_name, a.kind AS account_kind"
+            "SELECT m.*, a.name AS account_name, a.kind AS account_kind,"
+            " c.name AS category_name, c.color AS category_color"
             " FROM movements m JOIN accounts a ON a.id = m.account_id"
+            " LEFT JOIN categories c ON c.id = m.category_id"
             " WHERE m.id = ?",
             (movement_id,),
         ).fetchone()
@@ -114,12 +169,19 @@ def get_movement(db_path: Path, movement_id: str) -> dict[str, Any]:
 
 def set_movement_pending(db_path: Path, movement_id: str, pending: bool) -> dict[str, Any]:
     """Include or exclude a movement from the next reconciliation."""
+    return set_movement_review(db_path, movement_id, "to_review" if pending else "confirmed")
+
+
+def set_movement_review(db_path: Path, movement_id: str, review_status: str) -> dict[str, Any]:
+    """Confirm a movement, or send it back to the review queue."""
+    status, pending = resolve_review(None, review_status, None)
     movement = get_movement(db_path, movement_id)
-    if movement["reconciliation_id"]:
+    if movement["reconciliation_id"] and status == "to_review":
         raise ValidationError("Este movimiento ya fue conciliado.")
     with transaction(db_path) as conn:
         conn.execute(
-            "UPDATE movements SET pending = ? WHERE id = ?", (int(pending), movement_id)
+            "UPDATE movements SET pending = ?, review_status = ? WHERE id = ?",
+            (pending, status, movement_id),
         )
     return get_movement(db_path, movement_id)
 
@@ -133,6 +195,10 @@ def update_movement(
     account_id: str | None = None,
     date: str | None = None,
     pending: bool | None = None,
+    *,
+    category_id: Any = UNSET,
+    notes: str | None = None,
+    review_status: str | None = None,
 ) -> dict[str, Any]:
     """Correct a movement in place. Every field is optional; the rest stays put.
 
@@ -146,15 +212,21 @@ def update_movement(
     new_kind = kind or movement["kind"]
     new_amount = movement["amount"] if amount is None else amount
     new_date = date or movement["date"]
-    new_pending = bool(movement["pending"]) if pending is None else pending
+    new_status, new_pending = resolve_review(movement["review_status"], review_status, pending)
     new_description = (
         movement["description"] if description is None else clean_description(description)
     )
+    new_notes = movement["notes"] if notes is None else clean_notes(notes)
+    new_category = movement["category_id"] if category_id is UNSET else (category_id or None)
 
     _check_kind(new_kind)
     check_amount(new_amount)
     if movement["reconciliation_id"] and new_pending:
         raise ValidationError("Este movimiento ya fue conciliado.")
+    # An archived category stays on the movements that have it; only a *new*
+    # assignment has to be an active one.
+    if new_category and new_category != movement["category_id"]:
+        require_category(db_path, new_category)
 
     # A movement on a deleted account can still be corrected, but it cannot be
     # moved onto one.
@@ -179,14 +251,18 @@ def update_movement(
     with transaction(db_path) as conn:
         conn.execute(
             "UPDATE movements SET kind = ?, amount = ?, description = ?, account_id = ?,"
-            " date = ?, pending = ? WHERE id = ?",
+            " date = ?, pending = ?, review_status = ?, category_id = ?, notes = ?"
+            " WHERE id = ?",
             (
                 new_kind,
                 new_amount,
                 new_description,
                 target["id"],
                 new_date,
-                int(new_pending),
+                new_pending,
+                new_status,
+                new_category,
+                new_notes,
                 movement_id,
             ),
         )
@@ -215,116 +291,68 @@ def delete_movement(db_path: Path, movement_id: str) -> None:
         )
 
 
-# --- Combined listing ------------------------------------------------------
-
-_ACTIVITY_SQL = """
-SELECT
-    m.id            AS id,
-    'movement'      AS record,
-    m.kind          AS kind,
-    m.amount        AS amount,
-    m.description   AS description,
-    m.account_id    AS account_id,
-    a.name          AS account_name,
-    NULL            AS to_account_id,
-    NULL            AS to_account_name,
-    m.date          AS date,
-    m.pending       AS pending,
-    m.reconciliation_id AS reconciliation_id,
-    m.created_at    AS created_at
-FROM movements m
-JOIN accounts a ON a.id = m.account_id
-WHERE m.deleted_at IS NULL {movement_filter}
-
-UNION ALL
-
-SELECT
-    t.id            AS id,
-    'transfer'      AS record,
-    'transfer'      AS kind,
-    t.amount        AS amount,
-    t.description   AS description,
-    t.from_account  AS account_id,
-    f.name          AS account_name,
-    t.to_account    AS to_account_id,
-    d.name          AS to_account_name,
-    t.date          AS date,
-    0               AS pending,
-    NULL            AS reconciliation_id,
-    t.created_at    AS created_at
-FROM transfers t
-JOIN accounts f ON f.id = t.from_account
-JOIN accounts d ON d.id = t.to_account
-WHERE t.deleted_at IS NULL {transfer_filter}
-
-ORDER BY date DESC, created_at DESC
-"""
+# --- Several at once --------------------------------------------------------
 
 
-# What a transfer reads as when it is being searched: the label the interface
-# shows, with the user's note attached, so both halves are findable.
-_TRANSFER_TEXT = (
-    f"CASE WHEN t.description = '' THEN '{TRANSFER_LABEL}'"
-    f" ELSE '{TRANSFER_LABEL}: ' || t.description END"
-)
-
-
-def list_activity(
+def bulk_update(
     db_path: Path,
-    month: str | None = None,
-    limit: int | None = None,
-    search: str | None = None,
-) -> list[dict[str, Any]]:
-    """Movements and transfers on one timeline, newest first.
+    ids: list[str],
+    review_status: str | None = None,
+    category_id: Any = UNSET,
+) -> int:
+    """Confirm and/or categorise many rows of the timeline in one step.
 
-    ``month`` filters by ``YYYY-MM``, ``search`` matches the description or the
-    account names ignoring case and accents, and ``limit`` caps the rows.
+    ``ids`` may mix movements and transfers: a transfer takes the review status
+    and ignores the category, which only movements have. Either everything is
+    applied or nothing is, so a half-confirmed selection can never happen.
+    Returns how many rows were touched.
     """
-    movement_params: list[Any] = []
-    transfer_params: list[Any] = []
-    movement_filter = transfer_filter = ""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        raise ValidationError("Elige al menos un movimiento.")
+    if review_status is None and category_id is UNSET:
+        raise ValidationError("No hay nada que cambiar.")
+    if review_status is not None:
+        check_review_status(review_status)
+    if category_id is not UNSET and category_id:
+        require_category(db_path, category_id)
 
-    if month:
-        movement_filter += " AND substr(m.date, 1, 7) = ?"
-        transfer_filter += " AND substr(t.date, 1, 7) = ?"
-        movement_params.append(month)
-        transfer_params.append(month)
+    marks = ",".join("?" * len(ids))
+    with transaction(db_path) as conn:
+        movement_rows = conn.execute(
+            f"SELECT id, reconciliation_id FROM movements"
+            f" WHERE deleted_at IS NULL AND id IN ({marks})",
+            ids,
+        ).fetchall()
+        transfer_ids = [
+            row["id"]
+            for row in conn.execute(
+                f"SELECT id FROM transfers WHERE deleted_at IS NULL AND id IN ({marks})", ids
+            )
+        ]
+        found = {row["id"] for row in movement_rows} | set(transfer_ids)
+        if found != set(ids):
+            raise NotFound("Alguno de los movimientos elegidos ya no existe.")
+        if review_status == "to_review" and any(r["reconciliation_id"] for r in movement_rows):
+            raise ValidationError("Alguno de los movimientos ya fue conciliado.")
 
-    term = (search or "").strip()
-    if term:
-        pattern = f"%{fold(term)}%"
-        movement_filter += " AND (fold(m.description) LIKE ? OR fold(a.name) LIKE ?)"
-        transfer_filter += (
-            f" AND (fold({_TRANSFER_TEXT}) LIKE ?"
-            " OR fold(f.name) LIKE ? OR fold(d.name) LIKE ?)"
-        )
-        movement_params += [pattern, pattern]
-        transfer_params += [pattern, pattern, pattern]
-
-    sql = _ACTIVITY_SQL.format(
-        movement_filter=movement_filter, transfer_filter=transfer_filter
-    )
-    params = movement_params + transfer_params
-    if limit is not None:
-        sql += " LIMIT ?"
-        params.append(limit)
-
-    with connect(db_path) as conn:
-        rows = conn.execute(sql, params).fetchall()
-    return [dict(row) for row in rows]
-
-
-def month_summary(db_path: Path, month: str) -> dict[str, int]:
-    """Income, expense and net for a ``YYYY-MM`` period. Transfers are excluded:
-    moving money between your own accounts is not income or spending."""
-    with connect(db_path) as conn:
-        row = conn.execute(
-            "SELECT"
-            " COALESCE(SUM(CASE WHEN kind = 'income' THEN amount END), 0) AS income,"
-            " COALESCE(SUM(CASE WHEN kind = 'expense' THEN amount END), 0) AS expense"
-            " FROM movements"
-            " WHERE deleted_at IS NULL AND substr(date, 1, 7) = ?",
-            (month,),
-        ).fetchone()
-    income, expense = row["income"], row["expense"]
-    return {"income": income, "expense": expense, "net": income - expense}
+        movement_ids = [row["id"] for row in movement_rows]
+        if movement_ids:
+            sub = ",".join("?" * len(movement_ids))
+            if review_status is not None:
+                conn.execute(
+                    f"UPDATE movements SET review_status = ?, pending = ? WHERE id IN ({sub})",
+                    [review_status, int(review_status == "to_review"), *movement_ids],
+                )
+            if category_id is not UNSET:
+                conn.execute(
+                    f"UPDATE movements SET category_id = ? WHERE id IN ({sub})",
+                    [category_id or None, *movement_ids],
+                )
+        if transfer_ids and review_status is not None:
+            sub = ",".join("?" * len(transfer_ids))
+            conn.execute(
+                f"UPDATE transfers SET review_status = ? WHERE id IN ({sub})",
+                [review_status, *transfer_ids],
+            )
+    return len(ids)

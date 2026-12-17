@@ -55,7 +55,7 @@ def run_reconciliation(db_path: Path, date: str | None = None) -> dict[str, Any]
             (reconciliation_id, summary["net"], summary["count"], date or today(), now()),
         )
         conn.execute(
-            "UPDATE movements SET pending = 0, reconciliation_id = ?"
+            "UPDATE movements SET pending = 0, review_status = 'confirmed', reconciliation_id = ?"
             " WHERE deleted_at IS NULL AND pending = 1 AND reconciliation_id IS NULL",
             (reconciliation_id,),
         )

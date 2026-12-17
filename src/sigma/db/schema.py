@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -29,6 +30,16 @@ CREATE TABLE reconciliations (
     created_at     TEXT NOT NULL
 );
 
+CREATE TABLE categories (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income', 'both')),
+    color      TEXT NOT NULL DEFAULT 'slate',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+
 CREATE TABLE movements (
     id                TEXT PRIMARY KEY,
     kind              TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
@@ -39,7 +50,12 @@ CREATE TABLE movements (
     pending           INTEGER NOT NULL DEFAULT 1,
     reconciliation_id TEXT REFERENCES reconciliations(id),
     created_at        TEXT NOT NULL,
-    deleted_at        TEXT
+    deleted_at        TEXT,
+    category_id       TEXT REFERENCES categories(id),
+    raw_description   TEXT NOT NULL DEFAULT '',
+    notes             TEXT NOT NULL DEFAULT '',
+    review_status     TEXT NOT NULL DEFAULT 'confirmed'
+                      CHECK (review_status IN ('to_review', 'confirmed'))
 );
 
 CREATE TABLE transfers (
@@ -50,7 +66,10 @@ CREATE TABLE transfers (
     description  TEXT NOT NULL DEFAULT '',
     date         TEXT NOT NULL,
     created_at   TEXT NOT NULL,
-    deleted_at   TEXT
+    deleted_at   TEXT,
+    notes        TEXT NOT NULL DEFAULT '',
+    review_status TEXT NOT NULL DEFAULT 'confirmed'
+                 CHECK (review_status IN ('to_review', 'confirmed'))
 );
 
 CREATE TABLE meta (
@@ -61,7 +80,35 @@ CREATE TABLE meta (
 CREATE INDEX idx_movements_date ON movements(date);
 CREATE INDEX idx_movements_pending ON movements(pending) WHERE deleted_at IS NULL;
 CREATE INDEX idx_transfers_date ON transfers(date);
+CREATE INDEX idx_movements_category ON movements(category_id);
+CREATE INDEX idx_movements_review ON movements(review_status) WHERE deleted_at IS NULL;
 """
+
+# A sober starting set, offered only to brand-new files. Colours are tokens of
+# the interface palette (`--cat-*` in styles.css), never literal values.
+DEFAULT_CATEGORIES: tuple[tuple[str, str, str], ...] = (
+    ("Supermercado", "expense", "blue"),
+    ("Comida fuera", "expense", "fuchsia"),
+    ("Transporte", "expense", "sky"),
+    ("Hogar y cuentas", "expense", "indigo"),
+    ("Salud", "expense", "violet"),
+    ("Ocio", "expense", "stone"),
+    ("Compras", "expense", "slate"),
+    ("Sueldo", "income", "blue"),
+    ("Otros ingresos", "income", "sky"),
+)
+
+
+def seed_default_categories(conn: sqlite3.Connection) -> int:
+    """Insert the starting categories. Returns how many were written."""
+    stamp = now()
+    for order, (name, kind, color) in enumerate(DEFAULT_CATEGORIES):
+        conn.execute(
+            "INSERT INTO categories (id, name, kind, color, sort_order, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (new_id(), name, kind, color, order, stamp),
+        )
+    return len(DEFAULT_CATEGORIES)
 
 
 def create_database(db_path: Path) -> None:
@@ -80,6 +127,7 @@ def create_database(db_path: Path) -> None:
             "INSERT INTO meta (key, value) VALUES ('schema_version', ?)",
             (str(SCHEMA_VERSION),),
         )
+        seed_default_categories(conn)
 
 
 def is_sigma_database(db_path: Path) -> bool:
@@ -110,11 +158,63 @@ def _table_names(conn: sqlite3.Connection) -> set[str]:
     return {row["name"] for row in rows}
 
 
-# --- Upgrades between 1.x formats ------------------------------------------
+# --- Upgrades between formats ----------------------------------------------
+
+
+def _add_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    """``ADD COLUMN`` that tolerates the column already being there."""
+    existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if column not in existing:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def _upgrade_to_5(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0: categories, notes and a review status on movements and transfers.
+
+    Idempotent on purpose: every statement checks before it acts. Existing rows
+    keep their meaning — what was pending reconciliation is now "to review" —
+    and no category is invented for them: the starting set is only seeded into
+    brand-new files, never into one that already has history.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS categories (
+            id         TEXT PRIMARY KEY,
+            name       TEXT NOT NULL,
+            kind       TEXT NOT NULL DEFAULT 'expense'
+                       CHECK (kind IN ('expense', 'income', 'both')),
+            color      TEXT NOT NULL DEFAULT 'slate',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            deleted_at TEXT
+        )
+        """
+    )
+    review = "TEXT NOT NULL DEFAULT 'confirmed' CHECK (review_status IN ('to_review', 'confirmed'))"
+    _add_column(conn, "movements", "category_id", "TEXT REFERENCES categories(id)")
+    _add_column(conn, "movements", "raw_description", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "movements", "notes", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "movements", "review_status", review)
+    _add_column(conn, "transfers", "notes", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "transfers", "review_status", review)
+
+    conn.execute("UPDATE movements SET raw_description = description WHERE raw_description = ''")
+    conn.execute(
+        "UPDATE movements SET review_status ="
+        " CASE WHEN pending = 1 THEN 'to_review' ELSE 'confirmed' END"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_movements_category ON movements(category_id)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_movements_review ON movements(review_status)"
+        " WHERE deleted_at IS NULL"
+    )
 
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
-UPGRADES: dict[int, tuple[str, ...]] = {
+Step = str | Callable[[sqlite3.Connection], None]
+UPGRADES: dict[int, tuple[Step, ...]] = {
     2: ("ALTER TABLE transfers ADD COLUMN description TEXT NOT NULL DEFAULT ''",),
     # 1.3.0 added investment accounts here and 1.4.0 removed them (see
     # docs/decisiones/0006-retirar-inversiones.md). A file that skipped 1.3.0
@@ -152,6 +252,8 @@ UPGRADES: dict[int, tuple[str, ...]] = {
         "DROP TABLE accounts",
         "ALTER TABLE accounts_new RENAME TO accounts",
     ),
+    # Categories, notes and review status. See docs/base-de-datos.md.
+    5: (_upgrade_to_5,),
 }
 
 
@@ -189,7 +291,10 @@ def upgrade_database(db_path: Path) -> int:
     with transaction(db_path) as conn:
         for step in range(version + 1, SCHEMA_VERSION + 1):
             for statement in UPGRADES[step]:
-                conn.execute(statement)
+                if callable(statement):
+                    statement(conn)
+                else:
+                    conn.execute(statement)
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('schema_version', ?)"
             " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -269,17 +374,19 @@ def migrate_legacy_database(
         for row in movements:
             new.execute(
                 "INSERT INTO movements"
-                " (id, kind, amount, description, account_id, date, pending, reconciliation_id,"
-                "  created_at, deleted_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+                " (id, kind, amount, description, raw_description, account_id, date, pending,"
+                "  review_status, reconciliation_id, created_at, deleted_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
                 (
                     row["id"],
                     row["type"],
                     row["amount"],
                     row["description"],
+                    row["description"],
                     row["account_id"],
                     _date_only(row["created_at"]),
                     int(row["marked"]),
+                    "to_review" if row["marked"] else "confirmed",
                     row["updated_at"],
                     row["deleted_at"],
                 ),
