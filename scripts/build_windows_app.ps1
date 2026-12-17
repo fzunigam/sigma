@@ -54,3 +54,16 @@ $Bytes = (Get-ChildItem -Recurse -File (Join-Path $Root 'dist\Sigma') | Measure-
 $MB = [math]::Round($Bytes / 1MB, 1)
 Write-Host ''
 Write-Host "Listo: dist\Sigma\Sigma.exe ($MB MB)"
+
+$Iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+if (-not $Iscc) {
+    $DefaultIscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+    if (Test-Path $DefaultIscc) { $Iscc = $DefaultIscc }
+}
+if ($Iscc) {
+    $VersionFile = Join-Path $Root 'dist\Sigma\_internal\VERSION'
+    $AppVersion = (Get-Content $VersionFile -Raw).Trim()
+    & $Iscc "/DMyAppVersion=$AppVersion" (Join-Path $Root 'scripts\sigma.iss')
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Write-Host "Instalador listo: dist\Sigma-Setup.exe"
+}

@@ -17,11 +17,13 @@ lo guardas en tu carpeta de Google Drive, queda respaldado solo.
 
 ### Windows (10/11, 64 bits)
 
-1. Descarga `Sigma-Windows-x64.zip` desde
-   [Releases](https://github.com/fzunigam/sigma/releases).
-2. Descomprime el archivo en una carpeta tuya (por ejemplo `Documentos\Sigma` o el Escritorio).
-3. Abre **Sigma.exe**. Si aparece Windows Defender SmartScreen, pulsa **Más información** y luego
+1. Descarga `Sigma-Setup.exe` desde
+   [Releases](https://github.com/fzunigam/sigma/releases) y ábrelo para instalar Sigma (crea
+   acceso directo en el Escritorio y Menú Inicio, y aparece en Aplicaciones de Windows).
+2. Si aparece Windows Defender SmartScreen, pulsa **Más información** y luego
    **Ejecutar de todas formas** (solo hace falta la primera vez).
+
+*(También se publica `Sigma-Windows-x64.zip` por si prefieres usarla sin instalar.)*
 
 ### La primera vez macOS la bloquea
 

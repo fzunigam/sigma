@@ -78,11 +78,18 @@ jobs:
       - run: npm ci
         working-directory: web
 
+      - name: Instalar Inno Setup si falta
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
       - name: Construir Sigma para Windows
         shell: pwsh
         run: ./scripts/build_windows_app.ps1
 
-      - name: Empaquetar y verificar el zip
+      - name: Empaquetar y verificar instalador y zip
         shell: pwsh
         run: |
           $expected = "${{ github.ref_name }}".TrimStart('v', 'V')
@@ -93,6 +100,11 @@ jobs:
             throw "Versión en el build ($actual) no coincide con el tag ($expected)"
           }
 
+          if (-not (Test-Path "dist/Sigma-Setup.exe")) {
+            throw "Falta dist/Sigma-Setup.exe"
+          }
+          Copy-Item dist/Sigma-Setup.exe Sigma-Setup.exe -Force
+
           Compress-Archive -Path dist/Sigma -DestinationPath Sigma-Windows-x64.zip -Force
           Expand-Archive -Path Sigma-Windows-x64.zip -DestinationPath roundtrip -Force
           if (-not (Test-Path "roundtrip/Sigma/Sigma.exe")) {
@@ -102,7 +114,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: Sigma-Windows-x64.zip
+          path: |
+            Sigma-Setup.exe
+            Sigma-Windows-x64.zip
 
   publish:
     needs: [build-macos, build-windows]
@@ -121,7 +135,7 @@ jobs:
           ## Descargar
 
           - **macOS (Apple Silicon, M1 o posterior):** descarga `Sigma-AppleSilicon.app.zip`, descomprímelo y arrastra **Sigma** a tu carpeta `Aplicaciones`.
-          - **Windows (10/11, 64 bits):** descarga `Sigma-Windows-x64.zip`, descomprímelo en una carpeta tuya (por ejemplo `Documentos\Sigma` o el Escritorio) y abre **Sigma.exe**.
+          - **Windows (10/11, 64 bits):** descarga `Sigma-Setup.exe` y ábrelo para instalar Sigma (crea acceso directo en el Escritorio, Menú Inicio y aparece en Aplicaciones de Windows). *(También está `Sigma-Windows-x64.zip` si prefieres la versión portable sin instalar.)*
 
           ## Si ya tenías Sigma
 
@@ -145,7 +159,7 @@ jobs:
           ```
 
           **En Windows:**
-          1. Haz doble clic en **Sigma.exe**. Si aparece Windows Defender SmartScreen, pulsa **Más información**.
+          1. Haz doble clic en **Sigma-Setup.exe** (o **Sigma.exe**). Si aparece Windows Defender SmartScreen, pulsa **Más información**.
           2. Pulsa **Ejecutar de todas formas**.
 
           Solo hace falta una vez. Desde entonces se abre con doble clic como cualquier otra aplicación.
@@ -159,6 +173,7 @@ jobs:
         run: |
           gh release create "${{ github.ref_name }}" \
             Sigma-AppleSilicon.app.zip \
+            Sigma-Setup.exe \
             Sigma-Windows-x64.zip \
             --repo "${{ github.repository }}" \
             --title "Sigma ${{ github.ref_name }}" \

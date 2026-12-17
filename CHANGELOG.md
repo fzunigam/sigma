@@ -5,6 +5,13 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-17
+
+### Added
+- **Instalador clásico para Windows (`Sigma-Setup.exe`).** Instala Sigma por usuario sin pedir
+  permisos de administrador, crea acceso directo en el Escritorio y en el Menú Inicio, y registra
+  la aplicación en Aplicaciones de Windows con desinstalador.
+
 ## [2.1.0] - 2026-12-17
 
 ### Added
