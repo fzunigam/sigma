@@ -27,6 +27,7 @@ from sigma.routers import (
     movements,
     preferences,
     reconciliations,
+    rules,
     summary,
 )
 
@@ -46,7 +47,14 @@ async def handle_sigma_error(request: Request, exc: SigmaError) -> JSONResponse:
 
 
 for module in (
-    database, summary, accounts, categories, movements, reconciliations, preferences
+    database,
+    summary,
+    accounts,
+    categories,
+    movements,
+    reconciliations,
+    preferences,
+    rules,
 ):
     app.include_router(module.router)
 
