@@ -101,3 +101,27 @@ export function shortPath(path: string, segments = 3): string {
   if (parts.length <= segments) return path;
   return `…/${parts.slice(-segments).join('/')}`;
 }
+
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** `2026-12-17` → `Hoy`, `Ayer`, or `miércoles 9 dic` (with the year when it is not this one). */
+export function dayLabel(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  if (!year || !month || !day) return iso;
+  const today = todayIso();
+  if (iso === today) return 'Hoy';
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const y = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  if (iso === y) return 'Ayer';
+  const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
+  return `${weekday} ${shortDate(iso)}`;
+}
+
+/** Where the date `monthsBack` months before today's month starts, as `YYYY-MM-01`. */
+export function monthsAgoStart(monthsBack: number): string {
+  const date = new Date();
+  date.setDate(1);
+  date.setMonth(date.getMonth() - monthsBack);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-01`;
+}

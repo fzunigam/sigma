@@ -1,6 +1,11 @@
 import type {
   Account,
   Activity,
+  ActivityCounts,
+  ActivityFilters,
+  Category,
+  CategoryColor,
+  CategoryKind,
   DatabaseStatus,
   InstalledUpdate,
   MovementEdit,
@@ -8,6 +13,7 @@ import type {
   PendingMovement,
   Preferences,
   Reconciliation,
+  ReviewStatus,
   Summary,
   TransferEdit,
   UpdateStatus,
@@ -58,6 +64,16 @@ function readDetail(body: unknown): string | null {
   return null;
 }
 
+function queryString(params: object): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '' || value === false) continue;
+    query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
+}
+
 const post = <T,>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
 const put = <T,>(path: string, body: unknown) =>
@@ -98,15 +114,23 @@ export const api = {
     put<Account>(`/api/accounts/${encodeURIComponent(id)}/id`, { id: newId }),
   deleteAccount: (id: string) => remove(`/api/accounts/${encodeURIComponent(id)}`),
 
+  // Categories
+  categories: (includeArchived = false) =>
+    request<Category[]>(`/api/categories${includeArchived ? '?include_archived=true' : ''}`),
+  createCategory: (payload: { name: string; kind: CategoryKind; color: CategoryColor }) =>
+    post<Category>('/api/categories', payload),
+  updateCategory: (
+    id: string,
+    payload: { name?: string; kind?: CategoryKind; color?: CategoryColor },
+  ) => patch<Category>(`/api/categories/${id}`, payload),
+  archiveCategory: (id: string) => remove(`/api/categories/${id}`),
+  restoreCategory: (id: string) => put<Category>(`/api/categories/${id}/restore`, {}),
+
   // Movements
-  movements: (params: { month?: string; limit?: number; search?: string } = {}) => {
-    const query = new URLSearchParams();
-    if (params.month) query.set('month', params.month);
-    if (params.limit) query.set('limit', String(params.limit));
-    if (params.search) query.set('search', params.search);
-    const suffix = query.toString();
-    return request<Activity[]>(`/api/movements${suffix ? `?${suffix}` : ''}`);
-  },
+  movements: (filters: ActivityFilters = {}) =>
+    request<Activity[]>(`/api/movements${queryString(filters)}`),
+  movementCounts: (filters: ActivityFilters = {}) =>
+    request<ActivityCounts>(`/api/movements/counts${queryString(filters)}`),
   createMovement: (payload: {
     kind: MovementKind;
     amount: number;
@@ -114,11 +138,24 @@ export const api = {
     account_id?: string | null;
     date?: string | null;
     pending?: boolean;
+    category_id?: string | null;
+    notes?: string;
+    review_status?: ReviewStatus;
   }) => post<Activity>('/api/movements', payload),
   updateMovement: (id: string, payload: MovementEdit) =>
     patch<Activity>(`/api/movements/${id}`, payload),
   setMovementPending: (id: string, pending: boolean) =>
     put<Activity>(`/api/movements/${id}/pending`, { pending }),
+  setMovementReview: (id: string, review_status: ReviewStatus) =>
+    put<Activity>(`/api/movements/${id}/review`, { review_status }),
+  setTransferReview: (id: string, review_status: ReviewStatus) =>
+    put<Activity>(`/api/transfers/${id}/review`, { review_status }),
+  /** `category_id: null` clears the category; leaving the key out keeps it. */
+  bulkUpdate: (payload: {
+    ids: string[];
+    review_status?: ReviewStatus;
+    category_id?: string | null;
+  }) => post<{ updated: number }>('/api/movements/bulk', payload),
   deleteMovement: (id: string) => remove(`/api/movements/${id}`),
 
   // Transfers
@@ -128,6 +165,8 @@ export const api = {
     amount: number;
     description?: string;
     date?: string | null;
+    notes?: string;
+    review_status?: ReviewStatus;
   }) => post<Activity>('/api/transfers', payload),
   updateTransfer: (id: string, payload: TransferEdit) =>
     patch<Activity>(`/api/transfers/${id}`, payload),

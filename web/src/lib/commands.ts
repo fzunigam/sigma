@@ -14,7 +14,8 @@ export type Command =
   | 'go:cuentas'
   | 'go:ajustes'
   | 'new'
-  | 'find';
+  | 'find'
+  | 'palette';
 
 const KEYS: Record<string, Command> = {
   '1': 'go:resumen',
@@ -24,6 +25,7 @@ const KEYS: Record<string, Command> = {
   ',': 'go:ajustes',
   n: 'new',
   f: 'find',
+  k: 'palette',
 };
 
 export function useCommands(run: (command: Command) => void, enabled: boolean): void {

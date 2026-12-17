@@ -36,7 +36,11 @@ export function Modal({ title, hint, onClose, children, footer, width = 'sm' }: 
     };
     document.addEventListener('keydown', onKeyDown);
     // Move focus into the dialog so Tab stays inside it and Escape works at once.
-    panel.current?.querySelector<HTMLElement>('input, select, button')?.focus();
+    // The first field, not the close button that precedes it in the markup.
+    const first =
+      panel.current?.querySelector<HTMLElement>('[data-autofocus], input, select, textarea') ??
+      panel.current?.querySelector<HTMLElement>('button');
+    first?.focus();
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 

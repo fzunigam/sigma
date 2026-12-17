@@ -40,6 +40,7 @@ MENUS: list[tuple[str, list[tuple[str, str, str, int] | None]]] = [
         "Archivo",
         [
             ("Nuevo movimiento", "new", "n", 0),
+            ("Buscar o ir a…", "palette", "k", 0),
             ("Buscar movimientos", "find", "f", 0),
         ],
     ),

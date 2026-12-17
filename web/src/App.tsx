@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Sidebar, type View } from './components/Sidebar';
+import { TopBar } from './components/TopBar';
+import { CommandPalette } from './components/CommandPalette';
 import { Toaster, useToasts } from './components/Toaster';
 import { Bienvenida } from './views/Bienvenida';
 import { Resumen } from './views/Resumen';
@@ -7,19 +10,32 @@ import { Movimientos } from './views/Movimientos';
 import { Cuentas } from './views/Cuentas';
 import { Ajustes } from './views/Ajustes';
 import { EditarMovimiento } from './views/EditarMovimiento';
+import { NuevaCuenta } from './views/CuentaModales';
+import { QuickAdd } from './views/QuickAdd';
 import { api, ApiError } from './lib/api';
 import * as bridge from './lib/bridge';
 import { focusTarget, useCommands, type Command } from './lib/commands';
-import type { Activity, DatabaseStatus, Summary } from './lib/types';
+import { invalidateMoney, useCategories, useSummary } from './lib/queries';
+import type { Activity, DatabaseStatus, MovFilters } from './lib/types';
+
+type NewKind = 'expense' | 'income' | 'transfer';
 
 export default function App() {
-  const [database, setDatabase] = useState<DatabaseStatus | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [view, setView] = useState<View>('resumen');
-  const [editing, setEditing] = useState<Activity | null>(null);
-  const [reloadToken, setReloadToken] = useState(0);
-  const [booting, setBooting] = useState(true);
+  const client = useQueryClient();
   const notify = useToasts();
+  const [database, setDatabase] = useState<DatabaseStatus | null>(null);
+  const [booting, setBooting] = useState(true);
+  const [view, setView] = useState<View>('resumen');
+  const [movFilters, setMovFilters] = useState<MovFilters>({});
+  const [editing, setEditing] = useState<Activity | null>(null);
+  const [quickAdd, setQuickAdd] = useState<NewKind | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [creatingAccount, setCreatingAccount] = useState(false);
+
+  const isOpen = Boolean(database?.is_open);
+  const summaryQuery = useSummary(isOpen);
+  const summary = summaryQuery.data;
+  const categories = useCategories(isOpen).data ?? [];
 
   const loadDatabase = useCallback(async () => {
     const status = await api.databaseStatus();
@@ -28,50 +44,44 @@ export default function App() {
     return status;
   }, []);
 
-  const loadSummary = useCallback(async () => {
-    try {
-      setSummary(await api.summary());
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 400) {
-        // The database went away underneath us; fall back to the setup screen.
-        setSummary(null);
-        await loadDatabase();
-      } else {
-        notify.error(caught instanceof ApiError ? caught.message : 'No se pudo cargar.');
-      }
-    }
-  }, [loadDatabase, notify]);
-
-  // First paint: find out whether a database is open, then load it.
+  // First paint: find out whether a database is open; the queries do the rest.
   useEffect(() => {
-    loadDatabase()
-      .then((status) => (status.is_open ? loadSummary() : undefined))
-      .finally(() => setBooting(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    loadDatabase().finally(() => setBooting(false));
+  }, [loadDatabase]);
+
+  // The database went away underneath us: fall back to the setup screen.
+  useEffect(() => {
+    const failure = summaryQuery.error;
+    if (failure instanceof ApiError && failure.status === 400) void loadDatabase();
+  }, [summaryQuery.error, loadDatabase]);
+
+  const goToMovements = useCallback((filters: MovFilters) => {
+    setMovFilters(filters);
+    setView('movimientos');
+  }, []);
+
+  const manageCategories = useCallback(() => {
+    setView('ajustes');
+    focusTarget('categories');
   }, []);
 
   useCommands((command: Command) => {
-    if (command.startsWith('go:')) {
-      setView(command.slice(3) as View);
-    } else if (command === 'new') {
-      setView('resumen');
-      focusTarget('new');
-    } else if (command === 'find') {
+    if (command.startsWith('go:')) setView(command.slice(3) as View);
+    else if (command === 'new') setQuickAdd('expense');
+    else if (command === 'palette') setPalette(true);
+    else if (command === 'find') {
       setView('movimientos');
       focusTarget('find');
     }
   }, Boolean(summary));
 
-  /** Anything that writes calls this: reload the numbers and the month view. */
-  const refresh = useCallback(() => {
-    void loadSummary();
-    setReloadToken((token) => token + 1);
-  }, [loadSummary]);
+  const refresh = useCallback(() => invalidateMoney(client), [client]);
 
   async function afterDatabaseChange(message?: string) {
     const status = await loadDatabase();
-    if (status.is_open) await loadSummary();
-    setReloadToken((token) => token + 1);
+    // Everything cached belongs to the previous file.
+    if (status.is_open) await client.resetQueries();
+    else client.clear();
     if (message) notify.success(message);
   }
 
@@ -87,13 +97,7 @@ export default function App() {
     }
   }
 
-  function afterEdit(message: string) {
-    setEditing(null);
-    notify.success(message);
-    refresh();
-  }
-
-  if (booting) {
+  if (booting || (isOpen && summaryQuery.isLoading)) {
     return <div className="h-full grid place-items-center text-xs text-text-subtle bg-canvas">…</div>;
   }
 
@@ -108,47 +112,122 @@ export default function App() {
     );
   }
 
+  // Cash accounts first, then cards: the same order the money is spent in.
+  const sidebarAccounts = [...summary.accounts].sort(
+    (a, b) => Number(a.kind === 'credit') - Number(b.kind === 'credit'),
+  );
+
   return (
     <div className="h-full flex">
       <Sidebar
         view={view}
-        onNavigate={setView}
+        onNavigate={(next) => {
+          if (next === 'movimientos') setMovFilters({});
+          setView(next);
+        }}
+        accounts={sidebarAccounts}
+        activeAccount={movFilters.account_id}
+        onSelectAccount={(id) => goToMovements({ account_id: id })}
+        onNewAccount={() => setCreatingAccount(true)}
+        toReview={summary.to_review}
         database={database}
         theme={database.theme}
         onToggleTheme={toggleTheme}
       />
 
-      <main className="flex-1 overflow-y-auto px-10 py-10 bg-canvas">
-        {view === 'resumen' && (
-          <Resumen
-            summary={summary}
-            onChanged={refresh}
-            onEdit={setEditing}
-            notify={notify}
-            onGoToAccounts={() => setView('cuentas')}
-          />
-        )}
-        {view === 'movimientos' && (
-          <Movimientos onEdit={setEditing} reloadToken={reloadToken} notify={notify} />
-        )}
-        {view === 'cuentas' && (
-          <Cuentas summary={summary} onChanged={refresh} notify={notify} />
-        )}
-        {view === 'ajustes' && (
-          <Ajustes
-            database={database}
-            onDatabaseChanged={() => afterDatabaseChange()}
-            notify={notify}
-          />
-        )}
-      </main>
+      <div className="flex-1 min-w-0 flex flex-col bg-canvas">
+        <TopBar onOpenPalette={() => setPalette(true)} onNew={() => setQuickAdd('expense')} />
+
+        <main
+          className={`flex-1 min-h-0 px-8 pb-8 ${
+            view === 'movimientos' ? 'overflow-hidden' : 'overflow-y-auto pt-2'
+          }`}
+        >
+          {view === 'resumen' && (
+            <Resumen
+              summary={summary}
+              onChanged={refresh}
+              onEdit={setEditing}
+              notify={notify}
+              onGoToAccounts={() => setView('cuentas')}
+            />
+          )}
+          {view === 'movimientos' && (
+            <Movimientos
+              filters={movFilters}
+              onFilters={setMovFilters}
+              accounts={summary.accounts}
+              categories={categories}
+              notify={notify}
+              onManageCategories={manageCategories}
+            />
+          )}
+          {view === 'cuentas' && (
+            <Cuentas summary={summary} onChanged={refresh} notify={notify} />
+          )}
+          {view === 'ajustes' && (
+            <Ajustes
+              database={database}
+              onDatabaseChanged={() => afterDatabaseChange()}
+              notify={notify}
+            />
+          )}
+        </main>
+      </div>
 
       {editing && (
         <EditarMovimiento
           item={editing}
           accounts={summary.accounts}
           onClose={() => setEditing(null)}
-          onDone={afterEdit}
+          onDone={(message) => {
+            setEditing(null);
+            notify.success(message);
+            refresh();
+          }}
+        />
+      )}
+
+      {quickAdd && (
+        <QuickAdd
+          accounts={summary.accounts}
+          categories={categories}
+          preferences={summary.preferences}
+          initialKind={quickAdd}
+          onClose={() => setQuickAdd(null)}
+          onDone={(message) => {
+            setQuickAdd(null);
+            notify.success(message);
+          }}
+        />
+      )}
+
+      {creatingAccount && (
+        <NuevaCuenta
+          onClose={() => setCreatingAccount(false)}
+          onDone={() => {
+            setCreatingAccount(false);
+            refresh();
+          }}
+          notify={notify}
+        />
+      )}
+
+      {palette && (
+        <CommandPalette
+          accounts={sidebarAccounts}
+          categories={categories}
+          theme={database.theme}
+          onClose={() => setPalette(false)}
+          actions={{
+            go: setView,
+            filterAccount: (id) => goToMovements({ account_id: id }),
+            filterCategory: (id) => goToMovements({ category_id: id }),
+            search: (text) => goToMovements({ search: text }),
+            newMovement: setQuickAdd,
+            manageCategories,
+            toggleTheme,
+          }}
         />
       )}
 

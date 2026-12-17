@@ -1,7 +1,8 @@
-import { ArrowLeftRight, LayoutGrid, Moon, Settings, Sun, Wallet } from 'lucide-react';
+import { ArrowLeftRight, LayoutGrid, Moon, Plus, Settings, Sun, Wallet } from 'lucide-react';
 import { Logo } from './Logo';
+import { Money } from './Money';
 import { UpdateNotice } from './UpdateNotice';
-import type { DatabaseStatus } from '../lib/types';
+import type { Account, DatabaseStatus } from '../lib/types';
 
 export type View = 'resumen' | 'movimientos' | 'cuentas' | 'ajustes';
 
@@ -16,27 +17,90 @@ const NAV: { id: View; label: string; icon: typeof LayoutGrid; key: string }[] =
 interface Props {
   view: View;
   onNavigate: (view: View) => void;
+  accounts: Account[];
+  /** The account the Movimientos list is filtered by, if any. */
+  activeAccount?: string;
+  onSelectAccount: (id: string) => void;
+  onNewAccount: () => void;
+  /** Rows waiting for a look; shown as a badge on Movimientos. */
+  toReview: number;
   database: DatabaseStatus | null;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
 }
 
-export function Sidebar({ view, onNavigate, database, theme, onToggleTheme }: Props) {
+export function Sidebar({
+  view,
+  onNavigate,
+  accounts,
+  activeAccount,
+  onSelectAccount,
+  onNewAccount,
+  toReview,
+  database,
+  theme,
+  onToggleTheme,
+}: Props) {
   return (
     <aside
       data-sidebar
-      className="w-56 shrink-0 flex flex-col border-r border-line bg-surface/40"
+      className="w-60 shrink-0 flex flex-col border-r border-line bg-sidebar"
       // Leaves room for the traffic-light buttons of the native window.
       style={{ paddingTop: 'var(--titlebar-height, 28px)' }}
     >
-      <div className="px-4 pt-2 pb-5">
+      <div className="px-4 pt-2 pb-4">
         <div className="flex items-center gap-2.5 px-2">
           <Logo size={28} />
           <span className="text-sm font-semibold tracking-tight">Sigma</span>
         </div>
       </div>
 
-      <nav className="flex-1 px-3 space-y-0.5">
+      <section aria-label="Saldos" className="px-3 min-h-0 overflow-y-auto">
+        <div className="flex items-center justify-between px-2.5 pb-1.5">
+          <h2 className="eyebrow">Saldos</h2>
+          <button
+            type="button"
+            onClick={onNewAccount}
+            aria-label="Nueva cuenta"
+            title="Nueva cuenta"
+            className="grid place-items-center size-5 rounded-[5px] text-text-subtle
+              hover:text-text hover:bg-surface-hover transition-colors"
+          >
+            <Plus size={13} />
+          </button>
+        </div>
+        {accounts.length === 0 ? (
+          <p className="px-2.5 pb-2 text-label text-text-subtle">Aún no tienes cuentas.</p>
+        ) : (
+          <ul className="space-y-px">
+            {accounts.map((account) => {
+              const active = view === 'movimientos' && activeAccount === account.id;
+              return (
+                <li key={account.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectAccount(account.id)}
+                    title={`Ver movimientos de ${account.name}`}
+                    aria-current={active ? 'true' : undefined}
+                    className={`flex items-center justify-between gap-2 w-full h-7 px-2.5 rounded-[7px]
+                      text-body transition-colors
+                      ${active ? 'bg-surface-hover text-text' : 'text-text-muted hover:text-text hover:bg-surface-hover/60'}`}
+                  >
+                    <span className="truncate">{account.name}</span>
+                    {/* A balance is a fact, not a flow: neutral, never green or red. */}
+                    <Money
+                      amount={account.kind === 'credit' ? -account.balance : account.balance}
+                      className="text-label shrink-0"
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <nav className="flex-1 px-3 pt-5 space-y-0.5">
         {NAV.map(({ id, label, icon: Icon, key }) => {
           const active = view === id;
           return (
@@ -47,8 +111,7 @@ export function Sidebar({ view, onNavigate, database, theme, onToggleTheme }: Pr
               aria-current={active ? 'page' : undefined}
               title={`${label} (⌘${key})`}
               className={`group flex items-center gap-2.5 w-full h-8 px-2.5 rounded-[8px]
-                active:scale-[0.98]
-                text-body transition-all duration-150
+                active:scale-[0.98] text-body transition-all duration-150
                 ${
                   active
                     ? 'bg-surface text-text font-medium shadow-[var(--shadow-card)] ring-1 ring-line'
@@ -57,12 +120,21 @@ export function Sidebar({ view, onNavigate, database, theme, onToggleTheme }: Pr
             >
               <Icon size={15} className={active ? 'text-accent' : ''} />
               <span className="flex-1 text-left">{label}</span>
-              <kbd
-                className="font-sans text-label text-text-subtle opacity-0 transition-opacity
-                  group-hover:opacity-100"
-              >
-                ⌘{key}
-              </kbd>
+              {id === 'movimientos' && toReview > 0 ? (
+                <span
+                  title={`${toReview} por revisar`}
+                  className="min-w-5 h-[18px] px-1.5 grid place-items-center rounded-full
+                    bg-accent-soft text-accent text-label font-medium tnum"
+                >
+                  {toReview}
+                </span>
+              ) : (
+                <kbd
+                  className="opacity-0 transition-opacity group-hover:opacity-100"
+                >
+                  ⌘{key}
+                </kbd>
+              )}
             </button>
           );
         })}
@@ -73,7 +145,7 @@ export function Sidebar({ view, onNavigate, database, theme, onToggleTheme }: Pr
         <div className="flex items-center justify-between gap-2 px-1.5">
           <div className="min-w-0">
             <p className="text-label font-medium truncate" title={database?.path ?? ''}>
-              {database?.name ?? 'Sin base de datos'}
+              {database?.name ?? 'Sin base de datos'}.db
             </p>
             <p className="text-label text-text-subtle">v{database?.version ?? '—'}</p>
           </div>

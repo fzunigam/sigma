@@ -1,229 +1,242 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import { Card, Page, PageHeader } from '../components/Card';
-import { ActivityList } from '../components/ActivityList';
-import { Money } from '../components/Money';
-import { Input } from '../components/Field';
-import { api, ApiError } from '../lib/api';
-import { currentPeriod, monthLabel } from '../lib/format';
-import type { Activity } from '../lib/types';
+import { useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '../components/Card';
+import { EmptyState } from '../components/EmptyState';
+import { useActivity, useBulkChange, useCounts } from '../lib/queries';
+import { useFreshIds } from '../lib/useFreshIds';
+import { periodFilters, THIS_MONTH, type Period } from '../lib/period';
+import type { Account, Activity, ActivityFilters, Category, MovFilters } from '../lib/types';
+import { FilterBar, PeriodPicker, Tabs, tabFilters, type TabId } from './MovimientosHeader';
+import { BatchBar, MovimientosList } from './MovimientosList';
+import { MovimientosFooter } from './MovimientosFooter';
+import { Inspector } from './Inspector';
 
 interface Props {
-  onEdit: (item: Activity) => void;
-  reloadToken: number;
+  filters: MovFilters;
+  onFilters: (next: MovFilters) => void;
+  accounts: Account[];
+  categories: Category[];
   notify: { error: (text: string) => void };
+  onManageCategories: () => void;
 }
 
 /**
- * One month at a time, moved with the arrows. Typing in the search box drops the
- * month filter and looks across the whole history, because the question it
- * answers — "when did I pay this?" — is never about a month you already know.
+ * Master and detail side by side: the list of what happened on the left, the
+ * selected row open for editing on the right. The keyboard drives it —
+ * J/K to move, Space to tick rows, Enter to confirm and advance — because
+ * reviewing a month of movements is mostly repetition.
+ *
+ * Typing in the search box drops the period and looks across the whole history:
+ * "when did I pay this?" is never about a month you already know.
  */
-export function Movimientos({ onEdit, reloadToken, notify }: Props) {
-  const [period, setPeriod] = useState(currentPeriod());
-  const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('');
-  const [items, setItems] = useState<Activity[]>([]);
-  const [loading, setLoading] = useState(true);
+export function Movimientos({
+  filters,
+  onFilters,
+  accounts,
+  categories,
+  notify,
+  onManageCategories,
+}: Props) {
+  const [period, setPeriod] = useState<Period>(THIS_MONTH);
+  const [tab, setTab] = useState<TabId>('all');
+  const [sort, setSort] = useState<NonNullable<ActivityFilters['sort']>>('date_desc');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [searchInput, setSearchInput] = useState(filters.search ?? '');
 
   // Wait for a pause in the typing before asking the backend.
   useEffect(() => {
-    const timer = setTimeout(() => setQuery(search.trim()), 200);
+    const timer = setTimeout(() => {
+      const text = searchInput.trim() || undefined;
+      if (text !== filters.search) onFilters({ ...filters, search: text });
+    }, 200);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [searchInput, filters, onFilters]);
+  // ...and follow a search set from elsewhere (the command palette).
+  useEffect(() => {
+    if ((filters.search ?? '') !== searchInput.trim()) setSearchInput(filters.search ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.search]);
+
+  const searching = Boolean(filters.search);
+  const scope: ActivityFilters = {
+    ...(searching ? {} : periodFilters(period)),
+    ...filters,
+  };
+  const activity = useActivity({ ...scope, ...tabFilters(tab), sort });
+  const counts = useCounts(scope);
+  const items = useMemo(() => activity.data ?? [], [activity.data]);
+  const fresh = useFreshIds(items);
+  const bulk = useBulkChange(categories, notify.error);
+
+  const selected = items.find((item) => item.id === selectedId) ?? null;
+
+  // Always have something open: the first row until you pick another.
+  useEffect(() => {
+    if (!selected && items.length > 0 && !activity.isPlaceholderData) setSelectedId(items[0].id);
+  }, [selected, items, activity.isPlaceholderData]);
+  useEffect(() => {
+    setChecked((current) => {
+      const next = new Set([...current].filter((id) => items.some((item) => item.id === id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [items]);
+
+  function move(step: number) {
+    if (items.length === 0) return;
+    const at = items.findIndex((item) => item.id === selectedId);
+    const next = items[Math.min(Math.max(at + step, 0), items.length - 1)];
+    setSelectedId(next.id);
+  }
+
+  function toggle(item: Activity) {
+    setChecked((current) => {
+      const next = new Set(current);
+      if (!next.delete(item.id)) next.add(item.id);
+      return next;
+    });
+  }
+
+  /** The next row that still needs a look, after the current one, wrapping round. */
+  function advance() {
+    const at = items.findIndex((item) => item.id === selectedId);
+    const order = [...items.slice(at + 1), ...items.slice(0, Math.max(at, 0))];
+    const next = order.find((item) => item.review_status === 'to_review');
+    if (next) setSelectedId(next.id);
+    else move(1);
+  }
+
+  function afterDelete() {
+    const at = items.findIndex((item) => item.id === selectedId);
+    const neighbour = items[at + 1] ?? items[at - 1];
+    setSelectedId(neighbour?.id ?? null);
+  }
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    api
-      .movements(query ? { search: query } : { month: period })
-      .then((rows) => {
-        if (!cancelled) setItems(rows);
-      })
-      .catch((caught) => {
-        if (!cancelled) {
-          notify.error(caught instanceof ApiError ? caught.message : 'No se pudo cargar.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest('input, textarea, select, [contenteditable]')) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const key = event.key.toLowerCase();
+      if (key === 'j' || key === 'arrowdown') {
+        event.preventDefault();
+        move(1);
+      } else if (key === 'k' || key === 'arrowup') {
+        event.preventDefault();
+        move(-1);
+      } else if (key === ' ' && (target === document.body || target.closest('[role="listbox"]'))) {
+        event.preventDefault();
+        const item = items.find((row) => row.id === selectedId);
+        if (item) toggle(item);
+      } else if (key === 'escape') {
+        setChecked(new Set());
+      }
     };
-  }, [period, query, reloadToken, notify]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
-  const totals = items.reduce(
-    (acc, item) => {
-      if (item.kind === 'income') acc.income += item.amount;
-      if (item.kind === 'expense') acc.expense += item.amount;
-      return acc;
-    },
-    { income: 0, expense: 0 },
-  );
-
-  const searching = query !== '';
+  const batch = [...checked];
 
   return (
-    <Page>
+    <div className="@container h-full flex flex-col gap-4 min-h-0 w-full">
       <PageHeader
         title="Movimientos"
-        hint={
-          searching ? 'Buscando en todos los meses.' : 'Todo lo que registraste, mes a mes.'
-        }
-        action={<MonthPicker period={period} onChange={setPeriod} disabled={searching} />}
+        hint={searching ? 'Buscando en todos los meses.' : 'Revisa, ordena y confirma lo que pasó.'}
+        action={<PeriodPicker period={period} onChange={setPeriod} disabled={searching} />}
       />
 
-      <div className="relative">
-        <Search
-          size={14}
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-text-subtle
-            pointer-events-none"
-        />
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar por descripción o cuenta"
-          aria-label="Buscar movimientos"
-          data-command-target="find"
-          className="pl-9 pr-9"
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => setSearch('')}
-            aria-label="Limpiar la búsqueda"
-            className="absolute right-2 top-1/2 -translate-y-1/2 grid place-items-center
-              size-6 rounded-[5px] text-text-subtle hover:text-text
-              hover:bg-surface-hover transition-colors"
-          >
-            <X size={13} />
-          </button>
-        )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <Tabs tab={tab} counts={counts.data} onChange={setTab} />
       </div>
+      <FilterBar
+        search={searchInput}
+        onSearch={setSearchInput}
+        accounts={accounts}
+        accountId={filters.account_id}
+        onAccount={(account_id) => onFilters({ ...filters, account_id })}
+        categories={categories}
+        categoryId={filters.category_id}
+        onCategory={(category_id) => onFilters({ ...filters, category_id })}
+        sort={sort}
+        onSort={setSort}
+      />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Total label="Ingresos" amount={totals.income} tone="positive" />
-        <Total label="Gastos" amount={totals.expense} tone="negative" />
-        <Total label="Balance" amount={totals.income - totals.expense} tone="auto" />
-      </div>
-
-      <Card padded={false}>
-        {loading ? (
-          <RowsSkeleton />
-        ) : (
-          <>
-            {searching && items.length > 0 && (
-              <p className="px-6 pt-4 text-label text-text-subtle">
-                {items.length} {items.length === 1 ? 'resultado' : 'resultados'} para “{query}”
-              </p>
-            )}
-            <ActivityList
-              items={items}
-              onEdit={onEdit}
-              emptyTitle={
-                searching
-                  ? `Nada que coincida con “${query}”`
-                  : `Sin movimientos en ${monthLabel(period)}`
-              }
-              emptyHint={
-                searching
-                  ? 'Prueba con otra palabra, o con el nombre de la cuenta.'
-                  : 'Usa las flechas para revisar otro mes.'
-              }
+      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-4 flex-1 min-h-0">
+        <section
+          aria-label="Lista de movimientos"
+          className="flex flex-col min-h-0 bg-surface border border-line
+            rounded-[var(--radius-panel)] shadow-[var(--shadow-panel)] overflow-hidden"
+        >
+          {batch.length > 0 && (
+            <BatchBar
+              count={batch.length}
+              categories={categories}
+              onConfirm={() => {
+                bulk.mutate({ ids: batch, review_status: 'confirmed' });
+                setChecked(new Set());
+              }}
+              onCategory={(category_id) => {
+                bulk.mutate({ ids: batch, category_id });
+                setChecked(new Set());
+              }}
+              onClear={() => setChecked(new Set())}
             />
-          </>
+          )}
+          <MovimientosList
+            items={items}
+            loading={activity.isLoading || activity.isPlaceholderData}
+            grouped={sort.startsWith('date')}
+            selectedId={selectedId}
+            checked={checked}
+            freshIds={fresh}
+            onSelect={(item) => setSelectedId(item.id)}
+            onToggleCheck={toggle}
+            {...emptyCopy(tab, searching ? filters.search! : '')}
+          />
+        </section>
+
+        {selected ? (
+          <Inspector
+            item={selected}
+            accounts={accounts}
+            categories={categories}
+            onConfirmOnly={() => bulk.mutate({ ids: [selected.id], review_status: 'confirmed' })}
+            onAdvance={advance}
+            onDeleted={afterDelete}
+            onManageCategories={onManageCategories}
+          />
+        ) : (
+          <aside
+            className="grid place-items-center bg-surface-raised border border-line
+              rounded-[var(--radius-panel)] shadow-[var(--shadow-panel)]"
+          >
+            <EmptyState compact title="Elige un movimiento" hint="Aquí aparece para editarlo." />
+          </aside>
         )}
-      </Card>
-    </Page>
-  );
-}
+      </div>
 
-function MonthPicker({
-  period,
-  onChange,
-  disabled,
-}: {
-  period: string;
-  onChange: (period: string) => void;
-  disabled: boolean;
-}) {
-  const arrow = `grid place-items-center size-8 rounded-[7px] text-text-muted
-    hover:text-text hover:bg-surface-hover transition-colors
-    disabled:opacity-30 disabled:pointer-events-none`;
-
-  return (
-    <div className={`flex items-center gap-1 ${disabled ? 'opacity-40' : ''}`}>
-      <button
-        type="button"
-        onClick={() => onChange(shiftMonth(period, -1))}
-        disabled={disabled}
-        aria-label="Mes anterior"
-        className={arrow}
-      >
-        <ChevronLeft size={16} />
-      </button>
-      <span className="min-w-36 text-center text-body font-medium capitalize">
-        {monthLabel(period)}
-      </span>
-      <button
-        type="button"
-        onClick={() => onChange(shiftMonth(period, 1))}
-        disabled={disabled || period === currentPeriod()}
-        aria-label="Mes siguiente"
-        className={arrow}
-      >
-        <ChevronRight size={16} />
-      </button>
+      <MovimientosFooter items={items} />
     </div>
   );
 }
 
-function Total({
-  label,
-  amount,
-  tone,
-}: {
-  label: string;
-  amount: number;
-  tone: 'positive' | 'negative' | 'auto';
-}) {
-  return (
-    <Card>
-      <p className="eyebrow">
-        {label}
-      </p>
-      <Money
-        amount={amount}
-        tone={tone}
-        animate
-        figure
-        className="block text-[22px] font-display tracking-[-0.018em] mt-2"
-      />
-    </Card>
-  );
-}
-
-function shiftMonth(period: string, delta: number): string {
-  const [year, month] = period.split('-').map(Number);
-  const shifted = new Date(year, month - 1 + delta, 1);
-  return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}`;
-}
-
-/** Placeholder rows shaped like ActivityList, so the card doesn't jump on load. */
-function RowsSkeleton() {
-  return (
-    <ul className="divide-y divide-line" aria-label="Cargando">
-      {[0, 1, 2, 3, 4].map((row) => (
-        <li key={row} className="flex items-center gap-3 px-6 py-3.5 animate-shimmer">
-          <span className="size-7 rounded-full bg-surface-hover shrink-0" />
-          <div className="flex-1 space-y-1.5">
-            <div className="h-3 w-40 rounded bg-surface-hover" />
-            <div className="h-2.5 w-24 rounded bg-surface-hover" />
-          </div>
-          <div className="h-3 w-16 rounded bg-surface-hover" />
-        </li>
-      ))}
-    </ul>
-  );
+function emptyCopy(tab: TabId, search: string): { emptyTitle: string; emptyHint?: string } {
+  if (search) {
+    return {
+      emptyTitle: `Nada que coincida con “${search}”`,
+      emptyHint: 'Prueba con otra palabra, o con el nombre de la cuenta o la categoría.',
+    };
+  }
+  switch (tab) {
+    case 'review':
+      return { emptyTitle: 'Todo al día', emptyHint: 'No queda nada por revisar aquí.' };
+    case 'uncategorized':
+      return { emptyTitle: 'Todo tiene categoría', emptyHint: 'Nada sin clasificar en este período.' };
+    default:
+      return {
+        emptyTitle: 'Sin movimientos en este período',
+        emptyHint: 'Cambia el período o los filtros, o registra uno con ⌘N.',
+      };
+  }
 }
