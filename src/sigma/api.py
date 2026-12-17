@@ -24,6 +24,7 @@ from sigma.routers import (
     accounts,
     categories,
     database,
+    imports,
     movements,
     preferences,
     reconciliations,
@@ -55,6 +56,7 @@ for module in (
     reconciliations,
     preferences,
     rules,
+    imports,
 ):
     app.include_router(module.router)
 
