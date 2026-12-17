@@ -507,3 +507,144 @@ def test_search_reaches_past_the_current_month(api: TestClient):
     )
 
     assert len(api.get("/api/movements", params={"search": "cafe"}).json()) == 1
+
+
+# --- Categories, review and bulk --------------------------------------------
+
+
+def test_categories_crud(api: TestClient):
+    created = api.post(
+        "/api/categories", json={"name": "Cafés", "kind": "expense", "color": "blue"}
+    )
+    assert created.status_code == 201
+    cat_id = created.json()["id"]
+
+    names = [c["name"] for c in api.get("/api/categories").json()]
+    assert "Cafés" in names and "Supermercado" in names  # starting set on a new file
+
+    patched = api.patch(f"/api/categories/{cat_id}", json={"name": "Café y té", "color": "sky"})
+    assert patched.json()["name"] == "Café y té" and patched.json()["color"] == "sky"
+
+    assert api.delete(f"/api/categories/{cat_id}").status_code == 204
+    assert cat_id not in [c["id"] for c in api.get("/api/categories").json()]
+    archived = api.get("/api/categories", params={"include_archived": True}).json()
+    assert cat_id in [c["id"] for c in archived]
+
+    restored = api.put(f"/api/categories/{cat_id}/restore")
+    assert restored.json()["deleted_at"] is None
+
+
+def test_category_errors_are_readable(api: TestClient):
+    api.post("/api/categories", json={"name": "Cafés"})
+    clash = api.post("/api/categories", json={"name": "cafes"})
+    assert clash.status_code == 400 and "Ya existe" in clash.json()["detail"]
+
+    assert api.patch("/api/categories/ghost", json={"name": "X"}).status_code == 404
+    bad = api.post("/api/categories", json={"name": "A", "color": "green"})
+    assert bad.status_code == 400 and "color" in bad.json()["detail"]
+
+
+def test_default_categories_endpoint_never_overwrites(api: TestClient):
+    before = api.get("/api/categories").json()
+    result = api.post("/api/categories/defaults").json()
+    assert result["added"] == 0 and len(result["categories"]) == len(before)
+
+
+def test_movement_with_category_notes_and_review(api: TestClient):
+    cat = api.post("/api/categories", json={"name": "Cafés"}).json()
+    created = api.post(
+        "/api/movements",
+        json={
+            "kind": "expense", "amount": 2_500, "description": "Café",
+            "category_id": cat["id"], "notes": "con Ana", "review_status": "to_review",
+        },
+    ).json()
+    assert created["category_name"] == "Cafés" and created["review_status"] == "to_review"
+
+    confirmed = api.put(
+        f"/api/movements/{created['id']}/review", json={"review_status": "confirmed"}
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["review_status"] == "confirmed" and confirmed.json()["pending"] == 0
+
+    cleared = api.patch(f"/api/movements/{created['id']}", json={"category_id": None})
+    assert cleared.json()["category_id"] is None
+
+
+def test_review_status_must_be_valid(api: TestClient):
+    created = api.post(
+        "/api/movements", json={"kind": "expense", "amount": 1_000, "description": "A"}
+    ).json()
+    response = api.put(f"/api/movements/{created['id']}/review", json={"review_status": "x"})
+    assert response.status_code == 422
+
+
+def test_listing_filters_and_counts(api: TestClient):
+    cat = api.post("/api/categories", json={"name": "Cafés"}).json()
+    api.post(
+        "/api/movements",
+        json={"kind": "expense", "amount": 1_000, "description": "Café",
+              "category_id": cat["id"], "review_status": "confirmed", "date": "2026-12-03"},
+    )
+    api.post(
+        "/api/movements",
+        json={"kind": "income", "amount": 5_000, "description": "Venta", "date": "2026-12-04"},
+    )
+
+    income = api.get("/api/movements", params={"kind": "income"}).json()
+    assert [r["description"] for r in income] == ["Venta"]
+    by_cat = api.get("/api/movements", params={"category_id": cat["id"]}).json()
+    assert [r["description"] for r in by_cat] == ["Café"]
+    assert len(api.get("/api/movements", params={"uncategorized": True}).json()) == 1
+    assert len(api.get("/api/movements", params={"review_status": "to_review"}).json()) == 1
+    assert api.get("/api/movements", params={"sort": "nope"}).status_code == 400
+    assert api.get("/api/movements", params={"date_from": "hoy"}).status_code == 422
+
+    counts = api.get("/api/movements/counts", params={"month": "2026-12"}).json()
+    assert counts["all"] == 2 and counts["to_review"] == 1 and counts["uncategorized"] == 1
+    assert api.get("/api/summary").json()["to_review"] == 1
+
+
+def test_bulk_confirm_and_categorise(api: TestClient):
+    cat = api.post("/api/categories", json={"name": "Cafés"}).json()
+    ids = [
+        api.post(
+            "/api/movements", json={"kind": "expense", "amount": 1_000, "description": f"M{n}"}
+        ).json()["id"]
+        for n in range(3)
+    ]
+
+    done = api.post(
+        "/api/movements/bulk",
+        json={"ids": ids, "review_status": "confirmed", "category_id": cat["id"]},
+    )
+    assert done.json() == {"updated": 3}
+    rows = api.get("/api/movements").json()
+    assert {r["review_status"] for r in rows} == {"confirmed"}
+    assert {r["category_name"] for r in rows} == {"Cafés"}
+
+    # An explicit null clears the category; leaving the key out does not touch it.
+    api.post("/api/movements/bulk", json={"ids": ids[:1], "review_status": "to_review"})
+    api.post("/api/movements/bulk", json={"ids": ids, "category_id": None})
+    assert {r["category_id"] for r in api.get("/api/movements").json()} == {None}
+
+
+def test_bulk_rejects_empty_and_unknown(api: TestClient):
+    assert api.post("/api/movements/bulk", json={"ids": []}).status_code == 422
+    nothing = api.post("/api/movements/bulk", json={"ids": ["x"]})
+    assert nothing.status_code == 400 and "nada que cambiar" in nothing.json()["detail"]
+    ghost = api.post("/api/movements/bulk", json={"ids": ["x"], "review_status": "confirmed"})
+    assert ghost.status_code == 404
+
+
+def test_transfer_review_endpoint(api: TestClient):
+    api.post("/api/accounts", json={"id": "bank", "name": "Banco", "kind": "debit"})
+    transfer = api.post(
+        "/api/transfers",
+        json={"from_account": "wallet", "to_account": "bank", "amount": 1_000,
+              "notes": "ahorro", "review_status": "to_review"},
+    ).json()
+    assert transfer["notes"] == "ahorro" and transfer["review_status"] == "to_review"
+
+    done = api.put(f"/api/transfers/{transfer['id']}/review", json={"review_status": "confirmed"})
+    assert done.json()["review_status"] == "confirmed"
