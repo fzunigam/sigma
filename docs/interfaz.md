@@ -91,8 +91,9 @@ cerrado (`tracking-tight`). No hay lema, otra fuente ni versión del nombre en m
 
 **Barra lateral:** logo, **Saldos** en vivo (un clic filtra Movimientos por esa cuenta; `+` crea una
 cuenta; los saldos son texto neutro, nunca verde ni rojo), navegación (Resumen, Movimientos con una
-insignia de «por revisar», Cuentas, Ajustes) y, al pie, el nombre del `.db`, la versión y el tema.
-Reportes, Importar y Reglas no aparecen hasta que existan: no hay enlaces muertos.
+insignia de «por revisar», Cuentas, sección Automatización con Importar y Reglas, y Ajustes) y, al
+pie, el nombre del `.db`, la versión y el tema. Reportes no aparece hasta que exista: no hay
+enlaces muertos.
 
 **Barra superior:** el buscador-paleta (`⌘K`) y `+ Nuevo` (`⌘N`). La paleta salta de vista, filtra
 Movimientos por cuenta o categoría, busca texto y abre un registro nuevo.

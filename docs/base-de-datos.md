@@ -63,11 +63,25 @@ y se ignora, para que un cierre brusco no deje una advertencia permanente.
 ```sql
 accounts(
     id TEXT PK, name, kind CHECK (kind IN ('debit','credit')),
-    balance INT, credit_limit INT, created_at, deleted_at)
+    balance INT, credit_limit INT, institution DEFAULT '', created_at, deleted_at)
 
 categories(
     id TEXT PK, name, kind CHECK (kind IN ('expense','income','both')) DEFAULT 'expense',
     color DEFAULT 'slate', sort_order INT, created_at, deleted_at)
+
+import_batches(
+    id TEXT PK, source, account_id → accounts NULL, filename DEFAULT '',
+    statement_end_date, statement_balance INT, total_rows INT,
+    imported_count INT, skipped_count INT, created_at)
+
+rules(
+    id TEXT PK, name, priority INT DEFAULT 100, enabled INT DEFAULT 1,
+    match_field DEFAULT 'raw_description',
+    match_type CHECK (match_type IN ('contains','starts_with','exact','regex')),
+    match_value, account_id → accounts NULL,
+    kind_filter CHECK (kind_filter IN ('expense','income')),
+    set_description, set_category_id → categories NULL,
+    set_transfer_account_id → accounts NULL, auto_confirm INT DEFAULT 0, created_at)
 
 movements(
     id TEXT PK, kind CHECK (kind IN ('expense','income')),
@@ -79,12 +93,15 @@ movements(
     review_status CHECK (review_status IN ('to_review','confirmed')) DEFAULT 'confirmed',
     pending INT DEFAULT 1,
     reconciliation_id → reconciliations NULL,
+    import_batch_id → import_batches NULL,
+    import_hash,
     created_at, deleted_at)
 
 transfers(
     id TEXT PK, from_account → accounts, to_account → accounts,
     amount INT CHECK (amount > 0), description DEFAULT '',
     notes DEFAULT '', review_status DEFAULT 'confirmed',
+    import_batch_id → import_batches NULL, import_hash,
     date, created_at, deleted_at)
 
 reconciliations(
@@ -147,6 +164,7 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 3 | Cuentas de inversión (Sigma 1.3.0). Un archivo que no pasó por 1.3.0 se salta este paso |
 | 4 | Se retiran las inversiones: se borran sus tablas, y cada cuenta `investment` pasa a `debit` (archivada si su saldo en pesos es 0). Ver [0006](decisiones/0006-retirar-inversiones.md) |
 | 5 | Sigma 2.0: tabla `categories`; `movements.category_id`, `raw_description`, `notes` y `review_status`; `transfers.notes` y `review_status`. Lo que estaba pendiente pasa a «por revisar» y no se inventan categorías. El paso es idempotente (revisa si cada columna ya existe) |
+| 6 | Sigma 2.0 Fase 2: tablas `import_batches` y `rules`; `import_batch_id` e `import_hash` (con índice único parcial sobre filas activas) en `movements` y `transfers`; `accounts.institution` para autodetectar cuentas al importar |
 
 ## Migración desde la versión anterior
 

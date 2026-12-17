@@ -74,3 +74,8 @@ entradas, reorganizar (agrupar, archivar lo viejo).
   categorías archivadas conservan sus movimientos; los movimientos del registro rápido (`⌘N`) nacen
   confirmados. El usuario quiere ramas para versiones nuevas y merge a `main` solo cuando todo
   esté probado.
+- 2026-12-17 — **Fase 2 (2.0) aprobada y cerrada en `sigma-2`:** importación de cartolas
+  (`openpyxl` + `pdfplumber`, sin excluir `PIL` en `Sigma.spec` porque `pdfplumber` depende de
+  Pillow), motor de reglas y sugerencia en Inspector. Capturas confiables en esta máquina vía
+  Chrome headless con CDP (`websockets` + `Page.captureScreenshot`) cuando `CGWindowListCreateImage`
+  devuelve negro.

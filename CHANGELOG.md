@@ -21,6 +21,15 @@ Cambios que se notan al usar Sigma. Formato:
 - **Paleta `⌘K`** para saltar de pantalla, filtrar por cuenta o categoría y buscar, y **registro
   rápido `⌘N`** para anotar un gasto, ingreso o traspaso desde cualquier pantalla.
 - **Saldos en la barra lateral**; un clic en una cuenta muestra sus movimientos.
+- **Importación de cartolas.** Nueva pantalla Importar (`⌘4`) con soporte automático para Santander
+  Cuenta Corriente (`.xlsx`), BancoEstado CuentaRUT (`.xlsx`), Santander Tarjeta de Crédito
+  (`.pdf`) y archivos `.csv` genéricos con mapeo de columnas recordado por cuenta. Incluye
+  previsualización, deduplicación por hash determinista, cruce con movimientos manuales (±3 días),
+  detección de pagos de tarjeta y deshacer lote completo.
+- **Motor automático de reglas.** Nueva pantalla Reglas (`⌘5`) con prioridad ordenada, prueba en
+  vivo contra movimientos existentes, normalización de descripción, asignación de categoría,
+  conversión a traspaso entre cuentas, auto-confirmación y aplicación retroactiva. El inspector de
+  Movimientos sugiere crear una regla al categorizar un comercio.
 
 ### Changed
 - Nuevo aspecto de la ventana: superficies escalonadas, paneles redondeados, campos siempre
