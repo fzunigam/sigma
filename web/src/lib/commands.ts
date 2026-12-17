@@ -12,6 +12,7 @@ export type Command =
   | 'go:resumen'
   | 'go:movimientos'
   | 'go:cuentas'
+  | 'go:reportes'
   | 'go:importar'
   | 'go:reglas'
   | 'go:ajustes'
@@ -23,8 +24,9 @@ const KEYS: Record<string, Command> = {
   '1': 'go:resumen',
   '2': 'go:movimientos',
   '3': 'go:cuentas',
-  '4': 'go:importar',
-  '5': 'go:reglas',
+  '4': 'go:reportes',
+  '5': 'go:importar',
+  '6': 'go:reglas',
   ',': 'go:ajustes',
   n: 'new',
   f: 'find',

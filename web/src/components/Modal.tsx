@@ -11,13 +11,15 @@ document.addEventListener(
   true,
 );
 
+const WIDTHS = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' } as const;
+
 interface Props {
   title: string;
   hint?: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  width?: 'sm' | 'md';
+  width?: 'sm' | 'md' | 'lg';
 }
 
 export function Modal({ title, hint, onClose, children, footer, width = 'sm' }: Props) {
@@ -57,7 +59,7 @@ export function Modal({ title, hint, onClose, children, footer, width = 'sm' }: 
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${width === 'sm' ? 'max-w-sm' : 'max-w-lg'} bg-surface
+        className={`w-full ${WIDTHS[width]} bg-surface
           border border-line-strong rounded-[var(--radius-card)]
           shadow-[var(--shadow-float)] animate-pop`}
       >

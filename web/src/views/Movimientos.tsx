@@ -8,6 +8,7 @@ import type { Account, Activity, ActivityFilters, Category, MovFilters } from '.
 import { FilterBar, PeriodPicker, Tabs, tabFilters, type TabId } from './MovimientosHeader';
 import { BatchBar, MovimientosList } from './MovimientosList';
 import { MovimientosFooter } from './MovimientosFooter';
+import { FilterChips } from './MovimientosChips';
 import { Inspector } from './Inspector';
 
 interface Props {
@@ -37,7 +38,7 @@ export function Movimientos({
   onManageCategories,
 }: Props) {
   const [period, setPeriod] = useState<Period>(THIS_MONTH);
-  const [tab, setTab] = useState<TabId>('all');
+  const [tab, setTab] = useState<TabId>(filters.review ? 'review' : 'all');
   const [sort, setSort] = useState<NonNullable<ActivityFilters['sort']>>('date_desc');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -57,11 +58,21 @@ export function Movimientos({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.search]);
 
+  // Arriving from "N por revisar" opens that tab once; the flag is not a filter.
+  useEffect(() => {
+    if (!filters.review) return;
+    setTab('review');
+    onFilters({ ...filters, review: undefined });
+  }, [filters, onFilters]);
+
   const searching = Boolean(filters.search);
+  // A range of days that came with the filters (from a report) replaces the month picker.
+  const customRange = Boolean(filters.date_from || filters.date_to);
   const scope: ActivityFilters = {
-    ...(searching ? {} : periodFilters(period)),
+    ...(searching || customRange ? {} : periodFilters(period)),
     ...filters,
-  };
+    review: undefined,
+  } as ActivityFilters;
   const activity = useActivity({ ...scope, ...tabFilters(tab), sort });
   const counts = useCounts(scope);
   const items = useMemo(() => activity.data ?? [], [activity.data]);
@@ -143,11 +154,14 @@ export function Movimientos({
       <PageHeader
         title="Movimientos"
         hint={searching ? 'Buscando en todos los meses.' : 'Revisa, ordena y confirma lo que pasó.'}
-        action={<PeriodPicker period={period} onChange={setPeriod} disabled={searching} />}
+        action={
+          <PeriodPicker period={period} onChange={setPeriod} disabled={searching || customRange} />
+        }
       />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <Tabs tab={tab} counts={counts.data} onChange={setTab} />
+        <FilterChips filters={filters} onFilters={onFilters} />
       </div>
       <FilterBar
         search={searchInput}

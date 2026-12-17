@@ -5,9 +5,9 @@ aquí, cámbialo también en `web/src/styles.css`.
 
 ## Principios
 
-**Registrar es lo importante.** El formulario de registro está siempre visible en Resumen, nunca
-detrás de un botón. Necesita dos campos para funcionar: monto y descripción. Todo lo demás tiene
-un valor por defecto razonable.
+**Registrar es lo importante.** Está a un gesto de cualquier pantalla: `+ Nuevo` o `⌘N`. Necesita
+dos campos para funcionar: monto y descripción. Todo lo demás tiene un valor por defecto
+razonable. Resumen es para leer, no para llenar: no tiene formulario.
 
 **Lenguaje llano.** "Gasto", "Saldo disponible", "Conciliar". Nada de "Verification Node",
 "Chronological Activity" ni "Ledger". Si una etiqueta necesita explicación, está mal escrita.
@@ -40,7 +40,7 @@ del ícono de la app. No uses grises puros ni otro tono para fondos, bordes o te
 | `--line` / `--line-strong` | Bordes de un pelo, y su versión de énfasis |
 | `--text` / `--text-muted` / `--text-subtle` | Los tres niveles de texto, y son suficientes |
 | `--accent` / `--accent-soft` | La única acción destacada por pantalla |
-| `--positive` / `--negative` | Exclusivamente el signo del dinero |
+| `--positive` / `--negative` | Exclusivamente el signo del dinero. Los gráficos **no** los usan |
 | `--caution` | Advertencias (bloqueo del archivo) y el punto de «por revisar» |
 | `--brand-ink-top` / `--brand-ink-bottom` / `--brand-mark` | Solo el logo; iguales en los dos temas |
 
@@ -92,8 +92,9 @@ cerrado (`tracking-tight`). No hay lema, otra fuente ni versión del nombre en m
 **Barra lateral:** logo, **Saldos** en vivo (un clic filtra Movimientos por esa cuenta; `+` crea una
 cuenta; los saldos son texto neutro, nunca verde ni rojo), navegación (Resumen, Movimientos con una
 insignia de «por revisar», Cuentas, sección Automatización con Importar y Reglas, y Ajustes) y, al
-pie, el nombre del `.db`, la versión y el tema. Reportes no aparece hasta que exista: no hay
-enlaces muertos.
+pie, el nombre del `.db`, la versión y el tema. Navegación: Resumen `⌘1`, Movimientos `⌘2`,
+Cuentas `⌘3`, Reportes `⌘4`, Importar `⌘5`, Reglas `⌘6`. La conciliación no tiene entrada propia:
+se abre desde Cuentas o desde Resumen y deja *Cuentas* iluminada.
 
 **Barra superior:** el buscador-paleta (`⌘K`) y `+ Nuevo` (`⌘N`). La paleta salta de vista, filtra
 Movimientos por cuenta o categoría, busca texto y abre un registro nuevo.
@@ -119,15 +120,51 @@ los atajos y los totales del filtro activo.
 Escribir en la búsqueda deja de usar el mes y mira todo el historial. Confirmar y categorizar
 actualizan la lista antes de que el servidor responda y se deshacen si este lo rechaza.
 
+## Resumen
+
+Cuatro tarjetas: **Patrimonio neto**, **Disponible en cuentas**, **Deuda en tarjetas** (con barra
+de cupo utilizado) y **Balance del mes** (la única en verde o rojo, porque es un flujo; compara
+con el mes anterior). Debajo, el **flujo de caja** de los últimos 6 meses, las **categorías del
+mes** (cada barra abre Movimientos con ese mes y esa categoría) y una bandeja **Pendiente** con
+los movimientos por revisar, el estado de conciliación de cada cuenta («Conciliada hace 3 días» /
+«Sin conciliar este mes», que abre el asistente) y los últimos movimientos.
+
+## Reportes
+
+Arriba: período (Este mes, 3 meses, 6 meses, Este año, Todo), cuenta y **Exportar CSV**. Luego, una
+franja de observaciones y cuatro bloques: **desglose por categoría** (anillo y tabla con %,
+variación frente al período anterior; una fila abre Movimientos con ese rango), **flujo de caja y
+tasa de ahorro**, **evolución de patrimonio y deuda** (al cierre de cada mes) y **top comercios**
+(variantes de un mismo lugar agrupadas). Las categorías y los comercios siguen el período exacto;
+los gráficos por mes necesitan varios meses para mostrar una tendencia, así que «Este mes» y «3
+meses» igual dibujan los últimos seis.
+
+Los gráficos están en `web/src/components/charts/`, en SVG propio (ver
+[0009](decisiones/0009-graficos-svg-propios.md)). Reglas: solo grafito, acento y los tonos
+`--cat-*`; nunca verde ni rojo; cada cifra, por `Money`; y un gráfico nunca es la única fuente de un
+número (el color se lee también en la tabla o el tooltip). Desde otra pantalla, Movimientos recibe
+rangos de fechas, «sin categoría» o «solo gastos» como *chips* que se quitan con un clic.
+
+## Conciliación
+
+Se abre con **Conciliar** en cada cuenta (Cuentas) o desde la bandeja de Resumen. De izquierda a
+derecha: saldo en Sigma a la fecha de corte, **saldo real del banco** (prellenado desde la última
+cartola importada) y la **diferencia** en vivo, neutra, con «Cuadra» o el sentido de la diferencia.
+En una tarjeta se compara deuda con cupo utilizado. Debajo, la opción de registrar un ajuste y los
+movimientos **por revisar** de la cuenta (`↵` confirma y pasa al siguiente, o *Confirmar todos*).
+A la derecha, la última conciliación y **Cerrar conciliación**. El historial de cierres (en
+Cuentas y en el asistente) abre cada uno para ver qué movimientos selló.
+
 ## Componentes
 
 `web/src/components/` — `Button`, `Card` + `SectionHeader` + `PageHeader`, `Field` (con `Input`,
 `AmountInput`, `Select`, `Checkbox`, `Segmented`), `Modal`, `Money`, `ActivityList`, `EmptyState`,
-`Logo`, `Sidebar`, `TopBar`, `CommandPalette`, `CategorySelect`, `CategoryDot`, `ActivityRow`, `Toaster`.
+`Logo`, `Sidebar`, `TopBar`, `CommandPalette`, `CategorySelect`, `CategoryDot`, `ActivityRow`, `Toaster` y
+`charts/` (`FlowChart`, `LineChart`, `Donut`, `RankBars`, `Legend`).
 
 Antes de escribir una pieza nueva, revisa si alguna de esas ya sirve. `ActivityRow` es el único
-lugar donde se dibuja un movimiento; lo usan `ActivityList` (Resumen) y la lista agrupada de
-Movimientos.
+lugar donde se dibuja un movimiento; lo usan `ActivityList` (Resumen), la lista agrupada de
+Movimientos, la lista de por revisar de la conciliación y el detalle de un cierre.
 
 ## Errores
 

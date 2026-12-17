@@ -27,6 +27,24 @@ export function signedMoney(amount: number): string {
   return `${amount > 0 ? '+' : '−'}$${CLP.format(Math.abs(amount))}`;
 }
 
+/** `$1,2M`, `$340K`: for axis ticks and tight spaces. Whole pesos below a thousand. */
+export function compactMoney(amount: number): string {
+  const sign = amount < 0 ? '−' : '';
+  const value = Math.abs(amount);
+  if (value >= 1_000_000) {
+    const millions = (value / 1_000_000).toFixed(1).replace('.0', '').replace('.', ',');
+    return `${sign}$${millions}M`;
+  }
+  if (value >= 1_000) return `${sign}$${Math.round(value / 1_000)}K`;
+  return `${sign}$${value}`;
+}
+
+/** `65,8%`, `−12%`: a share or a rate, never an amount of money. */
+export function percent(value: number): string {
+  const text = String(Math.abs(value)).replace('.', ',');
+  return `${value < 0 ? '−' : ''}${text}%`;
+}
+
 export function plainNumber(amount: number): string {
   return CLP.format(amount);
 }
@@ -55,6 +73,20 @@ export function monthLabel(period: string): string {
   const [year, month] = period.split('-').map(Number);
   if (!year || !month) return period;
   return `${MONTH_NAMES[month - 1]} ${year}`;
+}
+
+/** `2026-07` → `jul`, or `jul 25` when it is not the current year. */
+export function monthShort(period: string): string {
+  const [year, month] = period.split('-').map(Number);
+  if (!year || !month) return period;
+  const name = MONTH_NAMES[month - 1].slice(0, 3);
+  return year === new Date().getFullYear() ? name : `${name} ${String(year).slice(2)}`;
+}
+
+/** The last day of a `YYYY-MM` month, as `YYYY-MM-DD`. */
+export function monthEnd(period: string): string {
+  const [year, month] = period.split('-').map(Number);
+  return `${period}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
 }
 
 export function monthName(month: number): string {

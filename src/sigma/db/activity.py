@@ -104,6 +104,7 @@ def list_activity(
     category_id: str | None = None,
     uncategorized: bool = False,
     review_status: str | None = None,
+    reconciliation_id: str | None = None,
     sort: str = "date_desc",
 ) -> list[dict[str, Any]]:
     """Movements and transfers on one timeline, newest first by default.
@@ -113,6 +114,8 @@ def list_activity(
     either end of a transfer. Categories only exist on movements, so filtering
     by one — or by "no category" — leaves transfers out. ``search`` matches the
     description, notes, category and account names ignoring case and accents.
+    ``reconciliation_id`` lists what one reconciliation closed; only movements
+    carry that link, so transfers drop out.
     """
     if sort not in SORTS:
         raise ValidationError("Ese orden no existe.")
@@ -161,6 +164,11 @@ def list_activity(
 
     if review_status:
         both(" AND m.review_status = ?", " AND t.review_status = ?", review_status)
+
+    if reconciliation_id:
+        mov_sql += " AND m.reconciliation_id = ?"
+        mov_args.append(reconciliation_id)
+        tr_sql += NEVER
 
     term = (search or "").strip()
     if term:

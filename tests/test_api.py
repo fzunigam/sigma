@@ -180,7 +180,7 @@ def test_movement_updates_the_summary(api: TestClient):
 
     summary = api.get("/api/summary").json()
     assert summary["totals"]["available"] == 70_000
-    assert summary["pending"] == {"net": -30_000, "count": 1}
+    assert summary["to_review"] == 1
     assert summary["recent"][0]["description"] == "Supermercado"
 
 
@@ -236,7 +236,7 @@ def test_pending_flag_can_be_toggled(api: TestClient):
     ).json()
 
     api.put(f"/api/movements/{movement['id']}/pending", json={"pending": False})
-    assert api.get("/api/summary").json()["pending"]["count"] == 0
+    assert api.get("/api/summary").json()["to_review"] == 0
 
 
 def test_delete_movement_restores_the_balance(api: TestClient):
@@ -324,32 +324,90 @@ def test_delete_transfer_reverses_it(api: TestClient):
 
 def test_reconciliation_flow(api: TestClient):
     api.post(
-        "/api/movements", json={"kind": "income", "amount": 500_000, "description": "Sueldo"}
+        "/api/movements",
+        json={"kind": "income", "amount": 500_000, "description": "Sueldo", "date": "2026-12-01"},
     )
     api.post(
-        "/api/movements", json={"kind": "expense", "amount": 120_000, "description": "Arriendo"}
+        "/api/movements",
+        json={
+            "kind": "expense",
+            "amount": 120_000,
+            "description": "Arriendo",
+            "date": "2026-12-02",
+        },
     )
 
-    pending = api.get("/api/reconciliations/pending").json()
-    assert pending["summary"] == {"net": 380_000, "count": 2}
-    assert len(pending["movements"]) == 2
+    preview = api.get("/api/reconciliations/preview", params={"account_id": "wallet"}).json()
+    assert preview["calculated_balance"] == 480_000
+    assert preview["to_review_count"] == 2
+    assert preview["statement"] is None
 
-    result = api.post("/api/reconciliations").json()
-    assert result["net_amount"] == 380_000
+    result = api.post(
+        "/api/reconciliations",
+        json={"account_id": "wallet", "statement_balance": 480_500, "adjust": True},
+    ).json()
+    assert result["net_amount"] == 380_000 + 500
+    assert result["difference"] == 500
+    assert result["calculated_balance"] == 480_000
+    assert result["adjusted"] is True
 
     closed = api.get(f"/api/reconciliations/{result['id']}/movements").json()
-    assert {row["description"] for row in closed} == {"Sueldo", "Arriendo"}
-    assert api.get("/api/reconciliations/pending").json()["summary"]["count"] == 0
+    assert {row["description"] for row in closed} == {
+        "Sueldo",
+        "Arriendo",
+        "Ajuste de conciliación",
+    }
+    assert api.get("/api/summary").json()["to_review"] == 0
+    assert api.get("/api/summary").json()["last_reconciled"] == {"wallet": result["date"]}
+
+    history = api.get("/api/reconciliations", params={"account_id": "wallet"}).json()
+    assert [row["id"] for row in history] == [result["id"]]
+    assert history[0]["account_name"] == "Efectivo"
 
 
-def test_reconciling_nothing_is_a_400(api: TestClient):
-    response = api.post("/api/reconciliations")
-    assert response.status_code == 400
-    assert "No hay movimientos pendientes" in response.json()["detail"]
+def test_reconciliation_needs_an_account_and_a_balance(api: TestClient):
+    assert api.post("/api/reconciliations").status_code == 422
+    assert api.post("/api/reconciliations", json={"account_id": "wallet"}).status_code == 422
+
+
+def test_reconciliation_refusals_are_readable_400s(api: TestClient):
+    negative = api.post(
+        "/api/reconciliations", json={"account_id": "wallet", "statement_balance": -1}
+    )
+    assert negative.status_code == 422
+
+    future = api.post(
+        "/api/reconciliations",
+        json={"account_id": "wallet", "statement_balance": 0, "date": "2999-01-01"},
+    )
+    assert future.status_code == 400
+    assert "futura" in future.json()["detail"]
+
+
+def test_reconciling_an_unknown_account_is_a_404(api: TestClient):
+    response = api.post(
+        "/api/reconciliations", json={"account_id": "nope", "statement_balance": 0}
+    )
+    assert response.status_code == 404
+    assert api.get("/api/reconciliations/preview", params={"account_id": "nope"}).status_code == 404
 
 
 def test_unknown_reconciliation_is_a_404(api: TestClient):
     assert api.get("/api/reconciliations/nope/movements").status_code == 404
+
+
+def test_the_movements_list_can_be_narrowed_to_one_reconciliation(api: TestClient):
+    api.post(
+        "/api/movements",
+        json={"kind": "expense", "amount": 1_000, "description": "Café", "date": "2026-12-01"},
+    )
+    result = api.post(
+        "/api/reconciliations", json={"account_id": "wallet", "statement_balance": 99_000}
+    ).json()
+
+    rows = api.get("/api/movements", params={"reconciliation_id": result["id"]}).json()
+
+    assert [row["description"] for row in rows] == ["Café"]
 
 
 # --- Preferences -----------------------------------------------------------

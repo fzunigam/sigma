@@ -219,7 +219,7 @@ def test_a_reconciled_movement_cannot_go_back_to_pending(db: Path, wallet):
     from sigma.db import reconciliations
 
     movement = movements.create_movement(db, "expense", 1_000, "Café", "wallet")
-    reconciliations.run_reconciliation(db)
+    reconciliations.run_reconciliation(db, "wallet", 99_000)
 
     with pytest.raises(ValidationError, match="ya fue conciliado"):
         movements.update_movement(db, movement["id"], pending=True)
@@ -229,7 +229,7 @@ def test_a_reconciled_movement_can_still_be_corrected(db: Path, wallet):
     from sigma.db import reconciliations
 
     movement = movements.create_movement(db, "expense", 1_000, "Cafe", "wallet")
-    reconciliations.run_reconciliation(db)
+    reconciliations.run_reconciliation(db, "wallet", 99_000)
 
     edited = movements.update_movement(db, movement["id"], description="Café")
 
@@ -348,7 +348,7 @@ def test_a_reconciled_movement_cannot_go_back_to_review(db: Path, wallet: dict):
     from sigma.db import reconciliations
 
     created = movements.create_movement(db, "expense", 1_000, "A", wallet["id"])
-    reconciliations.run_reconciliation(db)
+    reconciliations.run_reconciliation(db, "wallet", 99_000)
 
     after = movements.get_movement(db, created["id"])
     assert after["review_status"] == "confirmed"

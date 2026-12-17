@@ -105,7 +105,9 @@ transfers(
     date, created_at, deleted_at)
 
 reconciliations(
-    id TEXT PK, net_amount INT, movement_count INT, date, created_at)
+    id TEXT PK, net_amount INT, movement_count INT, date, created_at,
+    account_id → accounts NULL, statement_balance INT NULL,
+    calculated_balance INT NULL, difference INT NULL, notes DEFAULT '')
 
 meta(key TEXT PK, value TEXT)
 ```
@@ -135,8 +137,23 @@ tal como llegó (una línea de cartola, más adelante) y no cambia al editar `de
 
 Mientras la conciliación 1.x siga viva, `movements.pending` y `review_status` son **la misma
 marca**: pendiente es `to_review` y no pendiente es `confirmed`. Cada escritura actualiza las dos,
-y si llegan ambas, manda `review_status`. Los traspasos solo tienen `review_status`. La Fase 3
-reemplazará la conciliación y entonces `pending` podrá retirarse.
+y si llegan ambas, manda `review_status`. Los traspasos solo tienen `review_status`. La conciliación
+por cuenta (Fase 3) sigue sellando las dos; `pending` queda como espejo y podrá retirarse en una
+versión futura.
+
+### Conciliaciones
+
+Una conciliación nueva cierra **una cuenta** a una fecha de corte: guarda el saldo que dijo el banco
+(`statement_balance`; en una tarjeta, el cupo utilizado, o sea lo que se debe), el que calculó Sigma
+a esa fecha (`calculated_balance`) y `difference = statement_balance - calculated_balance`. Los
+movimientos de la cuenta hasta el corte quedan con su `reconciliation_id`. Si se pidió un ajuste, es
+un movimiento normal con descripción «Ajuste de conciliación», sellado en el mismo cierre. Las de
+Sigma 1.x tienen `account_id` y los tres saldos en `NULL`. Ver
+[0008](decisiones/0008-conciliacion-por-cuenta.md).
+
+El saldo de una cuenta *a una fecha* no se guarda: se reconstruye restando del saldo actual lo que
+movimientos y traspasos hicieron después. Los reportes de patrimonio mes a mes usan la misma
+aritmética.
 
 ### Fechas
 
@@ -165,6 +182,7 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 4 | Se retiran las inversiones: se borran sus tablas, y cada cuenta `investment` pasa a `debit` (archivada si su saldo en pesos es 0). Ver [0006](decisiones/0006-retirar-inversiones.md) |
 | 5 | Sigma 2.0: tabla `categories`; `movements.category_id`, `raw_description`, `notes` y `review_status`; `transfers.notes` y `review_status`. Lo que estaba pendiente pasa a «por revisar» y no se inventan categorías. El paso es idempotente (revisa si cada columna ya existe) |
 | 6 | Sigma 2.0 Fase 2: tablas `import_batches` y `rules`; `import_batch_id` e `import_hash` (con índice único parcial sobre filas activas) en `movements` y `transfers`; `accounts.institution` para autodetectar cuentas al importar |
+| 7 | Sigma 2.0 Fase 3: `reconciliations.account_id`, `statement_balance`, `calculated_balance`, `difference` y `notes`, todas opcionales para no tocar las conciliaciones 1.x; índices sobre `reconciliations(account_id, date)` y `movements(reconciliation_id)`. Idempotente |
 
 ## Migración desde la versión anterior
 

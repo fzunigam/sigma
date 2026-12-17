@@ -7,7 +7,9 @@ import { Toaster, useToasts } from './components/Toaster';
 import { Bienvenida } from './views/Bienvenida';
 import { Resumen } from './views/Resumen';
 import { Movimientos } from './views/Movimientos';
+import { Conciliar } from './views/Conciliar';
 import { Cuentas } from './views/Cuentas';
+import { Reportes } from './views/Reportes';
 import { Importar } from './views/Importar';
 import { Reglas } from './views/Reglas';
 import { Ajustes } from './views/Ajustes';
@@ -28,6 +30,7 @@ export default function App() {
   const [database, setDatabase] = useState<DatabaseStatus | null>(null);
   const [booting, setBooting] = useState(true);
   const [view, setView] = useState<View>('resumen');
+  const [reconcileId, setReconcileId] = useState<string | null>(null);
   const [movFilters, setMovFilters] = useState<MovFilters>({});
   const [editing, setEditing] = useState<Activity | null>(null);
   const [quickAdd, setQuickAdd] = useState<NewKind | null>(null);
@@ -60,6 +63,11 @@ export default function App() {
   const goToMovements = useCallback((filters: MovFilters) => {
     setMovFilters(filters);
     setView('movimientos');
+  }, []);
+
+  const reconcile = useCallback((accountId: string) => {
+    setReconcileId(accountId);
+    setView('conciliar');
   }, []);
 
   const manageCategories = useCallback(() => {
@@ -114,6 +122,8 @@ export default function App() {
     );
   }
 
+  const reconcileAccount = summary.accounts.find((account) => account.id === reconcileId);
+
   // Cash accounts first, then cards: the same order the money is spent in.
   const sidebarAccounts = [...summary.accounts].sort(
     (a, b) => Number(a.kind === 'credit') - Number(b.kind === 'credit'),
@@ -148,10 +158,11 @@ export default function App() {
           {view === 'resumen' && (
             <Resumen
               summary={summary}
-              onChanged={refresh}
               onEdit={setEditing}
-              notify={notify}
               onGoToAccounts={() => setView('cuentas')}
+              onGoToMovements={goToMovements}
+              onGoToReports={() => setView('reportes')}
+              onReconcile={reconcile}
             />
           )}
           {view === 'movimientos' && (
@@ -164,8 +175,26 @@ export default function App() {
               onManageCategories={manageCategories}
             />
           )}
-          {view === 'cuentas' && (
-            <Cuentas summary={summary} onChanged={refresh} notify={notify} />
+          {(view === 'cuentas' || (view === 'conciliar' && !reconcileAccount)) && (
+            <Cuentas summary={summary} onChanged={refresh} onReconcile={reconcile} notify={notify} />
+          )}
+          {view === 'conciliar' && reconcileAccount && (
+            <Conciliar
+              key={reconcileAccount.id}
+              account={reconcileAccount}
+              categories={categories}
+              onBack={() => setView('cuentas')}
+              onEdit={setEditing}
+              onChanged={refresh}
+              notify={notify}
+            />
+          )}
+          {view === 'reportes' && (
+            <Reportes
+              accounts={summary.accounts}
+              notify={notify}
+              onGoToMovements={goToMovements}
+            />
           )}
           {view === 'importar' && (
             <Importar

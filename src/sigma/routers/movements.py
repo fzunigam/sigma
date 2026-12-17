@@ -92,6 +92,7 @@ def list_movements(
     category_id: str | None = None,
     uncategorized: bool = False,
     review_status: str | None = None,
+    reconciliation_id: str | None = None,
     sort: str = "date_desc",
 ) -> list[dict[str, Any]]:
     return movements.list_activity(
@@ -106,6 +107,7 @@ def list_movements(
         category_id=category_id,
         uncategorized=uncategorized,
         review_status=review_status,
+        reconciliation_id=reconciliation_id,
         sort=sort,
     )
 

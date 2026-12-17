@@ -28,6 +28,7 @@ from sigma.routers import (
     movements,
     preferences,
     reconciliations,
+    reports,
     rules,
     summary,
 )
@@ -54,6 +55,7 @@ for module in (
     categories,
     movements,
     reconciliations,
+    reports,
     preferences,
     rules,
     imports,

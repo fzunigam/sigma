@@ -157,9 +157,9 @@ def test_migration_maps_marks_to_pending(legacy_db: Path, tmp_path: Path):
     target = tmp_path / "nueva.db"
     migrate_legacy_database(legacy_db, target)
 
-    assert reconciliations.pending_summary(db_path := target) == {"net": -30_000, "count": 1}
-    assert [row["description"] for row in reconciliations.list_pending(db_path)] == [
-        "Supermercado"
+    waiting = movements.list_activity(target, review_status="to_review")
+    assert [(row["description"], row["kind"], row["amount"]) for row in waiting] == [
+        ("Supermercado", "expense", 30_000)
     ]
 
 
@@ -474,7 +474,7 @@ def seed_v4_rows(path: Path) -> None:
 def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
     from sigma.db import categories
 
-    assert schema.schema_version(db) == SCHEMA_VERSION == 6
+    assert schema.schema_version(db) == SCHEMA_VERSION == 7
     names = [c["name"] for c in categories.list_categories(db)]
     assert "Supermercado" in names and "Sueldo" in names
 
@@ -618,7 +618,7 @@ def test_upgrading_a_v5_file_adds_imports_rules_and_institution(tmp_path: Path):
     make_version_5_database(path)
     assert schema.schema_version(path) == 5
 
-    assert schema.upgrade_database(path) == 6
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
 
     with transaction(path) as conn:
         tables = schema._table_names(conn)
@@ -653,3 +653,106 @@ def test_import_hash_partial_unique_index_allows_soft_deleted_reimport(db: Path)
             " created_at, import_hash)"
             " VALUES ('m3', 'expense', 1000, 'Café', 'cta', '2026-12-01', 'ts3', 'hash-abc')"
         )
+
+
+# --- Version 7: reconciliation per account ----------------------------------------
+
+
+def make_version_6_database(path: Path) -> None:
+    """A file as Sigma 2.0 phase 2 left it: global reconciliations without balances."""
+    schema.create_database(path)
+    with transaction(path) as conn:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("DROP INDEX IF EXISTS idx_reconciliations_account")
+        conn.execute("DROP INDEX IF EXISTS idx_movements_reconciliation")
+        conn.execute("DROP TABLE reconciliations")
+        conn.execute(
+            "CREATE TABLE reconciliations ("
+            " id TEXT PRIMARY KEY, net_amount INTEGER NOT NULL,"
+            " movement_count INTEGER NOT NULL DEFAULT 0, date TEXT NOT NULL,"
+            " created_at TEXT NOT NULL)"
+        )
+        conn.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
+
+
+def seed_v6_history(path: Path) -> None:
+    """Two 1.x reconciliations: one that closed a movement and one migrated empty."""
+    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=90_000)
+    with transaction(path) as conn:
+        conn.execute(
+            "INSERT INTO reconciliations (id, net_amount, movement_count, date, created_at)"
+            " VALUES ('r1', -10000, 1, '2026-11-30', '2026-11-30T10:00:00'),"
+            "        ('r0', 5000, 0, '2026-10-31', '2026-10-31T10:00:00')"
+        )
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date, pending,"
+            " reconciliation_id, created_at, review_status) VALUES"
+            " ('m1', 'expense', 10000, 'Arriendo', 'wallet', '2026-11-20', 0, 'r1',"
+            " '2026-11-20T10:00:00', 'confirmed')"
+        )
+
+
+def test_upgrading_a_v6_file_adds_the_reconciliation_columns(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    assert schema.schema_version(path) == 6
+
+    assert schema.upgrade_database(path) == 7
+
+    with transaction(path) as conn:
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(reconciliations)")}
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(reconciliations)")}
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    added = {"account_id", "statement_balance", "calculated_balance", "difference", "notes"}
+    assert added <= columns
+    assert "idx_reconciliations_account" in indexes
+
+
+def test_upgrading_a_v6_file_keeps_the_1x_reconciliations_intact(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    seed_v6_history(path)
+
+    schema.upgrade_database(path)
+
+    by_id = {r["id"]: r for r in reconciliations.list_reconciliations(path)}
+    assert set(by_id) == {"r1", "r0"}
+    assert (by_id["r1"]["net_amount"], by_id["r1"]["movement_count"]) == (-10_000, 1)
+    assert by_id["r1"]["date"] == "2026-11-30"
+    for old in by_id.values():
+        assert old["account_id"] is None
+        assert old["statement_balance"] is None
+        assert old["calculated_balance"] is None
+        assert old["difference"] is None
+        assert old["notes"] == ""
+    closed = reconciliations.reconciliation_movements(path, "r1")
+    assert [row["description"] for row in closed] == ["Arriendo"]
+    assert accounts.get_account(path, "wallet")["balance"] == 90_000
+
+
+def test_a_v6_file_can_run_an_account_reconciliation_after_upgrading(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    seed_v6_history(path)
+    schema.upgrade_database(path)
+
+    result = reconciliations.run_reconciliation(path, "wallet", 90_000, "2026-12-01")
+
+    assert result["difference"] == 0
+    assert len(reconciliations.list_reconciliations(path)) == 3
+    assert reconciliations.last_reconciled(path) == {"wallet": "2026-12-01"}
+
+
+def test_upgrading_a_v6_file_twice_does_nothing(tmp_path: Path):
+    path = tmp_path / "v6.db"
+    make_version_6_database(path)
+    schema.upgrade_database(path)
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+
+def test_the_upgrade_to_v7_tolerates_columns_that_are_already_there(db: Path):
+    with transaction(db) as conn:
+        conn.execute("UPDATE meta SET value = '6' WHERE key = 'schema_version'")
+
+    assert schema.upgrade_database(db) == SCHEMA_VERSION

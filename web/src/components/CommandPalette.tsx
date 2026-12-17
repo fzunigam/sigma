@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { Command } from 'cmdk';
 import {
   ArrowLeftRight,
+  BarChart3,
   Folder,
   LayoutGrid,
   Moon,
   Plus,
+  Scale,
   Search,
   Settings,
   Sparkles,
@@ -116,6 +118,12 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
             </Command.Item>
             <Command.Item className={item} value="Cuentas" onSelect={run(() => actions.go('cuentas'))}>
               <Wallet size={14} /> Cuentas
+            </Command.Item>
+            <Command.Item className={item} value="Reportes" keywords={['gráficos', 'categorías', 'comercios', 'exportar', 'csv', 'ahorro']} onSelect={run(() => actions.go('reportes'))}>
+              <BarChart3 size={14} /> Reportes
+            </Command.Item>
+            <Command.Item className={item} value="Conciliar cuenta" keywords={['cuadrar', 'saldo', 'banco', 'cierre']} onSelect={run(() => actions.go('cuentas'))}>
+              <Scale size={14} /> Conciliar una cuenta
             </Command.Item>
             <Command.Item className={item} value="Importar cartolas" keywords={['xlsx', 'pdf', 'csv', 'banco']} onSelect={run(() => actions.go('importar'))}>
               <Upload size={14} /> Importar

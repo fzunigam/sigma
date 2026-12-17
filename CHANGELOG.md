@@ -31,7 +31,27 @@ Cambios que se notan al usar Sigma. Formato:
   conversión a traspaso entre cuentas, auto-confirmación y aplicación retroactiva. El inspector de
   Movimientos sugiere crear una regla al categorizar un comercio.
 
+- **Nuevo Resumen.** Patrimonio neto, disponible, deuda en tarjetas (con su cupo utilizado) y
+  balance del mes comparado con el anterior; flujo de caja de 6 meses, categorías del mes que
+  abren Movimientos, y una bandeja con lo que falta revisar y el estado de conciliación de cada
+  cuenta.
+- **Reportes** (`⌘4`). Desglose por categoría con variación frente al período anterior, flujo de
+  caja y tasa de ahorro, evolución de patrimonio y deuda, y top comercios, para este mes, 3 o 6
+  meses, el año o todo, y por cuenta. **Exportar CSV** guarda los movimientos del período para
+  abrirlos en Excel o Numbers.
+- **Conciliación por cuenta.** Escribes el saldo real del banco (prellenado desde la última cartola
+  importada), ves la diferencia con el saldo de Sigma en vivo —en una tarjeta, deuda contra cupo
+  utilizado—, confirmas lo pendiente de esa cuenta y cierras. Una diferencia conocida se puede
+  registrar como «Ajuste de conciliación». El historial de cierres se puede abrir para ver qué
+  movimientos selló.
+- Movimientos muestra, con un clic para quitarlos, los filtros que llegan desde otra pantalla:
+  rango de fechas, sin categoría, solo gastos.
+
 ### Changed
+- Resumen ya no tiene el formulario de registro: se registra con `+ Nuevo` (`⌘N`).
+- La conciliación ya no es un lote global; cierra una cuenta. Las conciliaciones de versiones
+  anteriores se conservan en el historial como «Global (Sigma 1.x)».
+- Atajos: Reportes es `⌘4`; Importar pasa a `⌘5` y Reglas a `⌘6`.
 - Nuevo aspecto de la ventana: superficies escalonadas, paneles redondeados, campos siempre
   enmarcados y filas de 46 px.
 - Las listas muestran la categoría de cada movimiento; el punto ámbar ahora significa «por

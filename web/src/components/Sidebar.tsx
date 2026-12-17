@@ -1,5 +1,6 @@
 import {
   ArrowLeftRight,
+  BarChart3,
   LayoutGrid,
   Moon,
   Plus,
@@ -14,7 +15,15 @@ import { Money } from './Money';
 import { UpdateNotice } from './UpdateNotice';
 import type { Account, DatabaseStatus } from '../lib/types';
 
-export type View = 'resumen' | 'movimientos' | 'cuentas' | 'importar' | 'reglas' | 'ajustes';
+export type View =
+  | 'resumen'
+  | 'movimientos'
+  | 'cuentas'
+  | 'conciliar'
+  | 'reportes'
+  | 'importar'
+  | 'reglas'
+  | 'ajustes';
 
 type NavItem = { id: View; label: string; icon: typeof LayoutGrid; key: string };
 
@@ -23,11 +32,12 @@ const NAV_MAIN: NavItem[] = [
   { id: 'resumen', label: 'Resumen', icon: LayoutGrid, key: '1' },
   { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight, key: '2' },
   { id: 'cuentas', label: 'Cuentas', icon: Wallet, key: '3' },
+  { id: 'reportes', label: 'Reportes', icon: BarChart3, key: '4' },
 ];
 
 const NAV_AUTOMATION: NavItem[] = [
-  { id: 'importar', label: 'Importar', icon: Upload, key: '4' },
-  { id: 'reglas', label: 'Reglas', icon: Sparkles, key: '5' },
+  { id: 'importar', label: 'Importar', icon: Upload, key: '5' },
+  { id: 'reglas', label: 'Reglas', icon: Sparkles, key: '6' },
 ];
 
 const NAV_SYSTEM: NavItem[] = [{ id: 'ajustes', label: 'Ajustes', icon: Settings, key: ',' }];
@@ -124,7 +134,7 @@ export function Sidebar({
             <NavButton
               key={item.id}
               item={item}
-              active={view === item.id}
+              active={view === item.id || (item.id === 'cuentas' && view === 'conciliar')}
               toReview={item.id === 'movimientos' ? toReview : 0}
               onClick={() => onNavigate(item.id)}
             />

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -24,11 +24,16 @@ CREATE TABLE accounts (
 );
 
 CREATE TABLE reconciliations (
-    id             TEXT PRIMARY KEY,
-    net_amount     INTEGER NOT NULL,
-    movement_count INTEGER NOT NULL DEFAULT 0,
-    date           TEXT NOT NULL,
-    created_at     TEXT NOT NULL
+    id                 TEXT PRIMARY KEY,
+    net_amount         INTEGER NOT NULL,
+    movement_count     INTEGER NOT NULL DEFAULT 0,
+    date               TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    account_id         TEXT REFERENCES accounts(id),
+    statement_balance  INTEGER,
+    calculated_balance INTEGER,
+    difference         INTEGER,
+    notes              TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE categories (
@@ -124,6 +129,8 @@ CREATE UNIQUE INDEX idx_transfers_import_hash ON transfers(import_hash)
     WHERE import_hash IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX idx_movements_import_batch ON movements(import_batch_id);
 CREATE INDEX idx_transfers_import_batch ON transfers(import_batch_id);
+CREATE INDEX idx_reconciliations_account ON reconciliations(account_id, date);
+CREATE INDEX idx_movements_reconciliation ON movements(reconciliation_id);
 """
 
 # A sober starting set, offered only to brand-new files. Colours are tokens of
@@ -317,6 +324,30 @@ def _upgrade_to_6(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_transfers_import_batch ON transfers(import_batch_id)"
     )
 
+
+def _upgrade_to_7(conn: sqlite3.Connection) -> None:
+    """Sigma 2.0 phase 3: a reconciliation closes one account against its bank balance.
+
+    Every column is nullable (or has a default) so the 1.x reconciliations,
+    which were global and recorded no balances, stay exactly as they were.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    _add_column(conn, "reconciliations", "account_id", "TEXT REFERENCES accounts(id)")
+    _add_column(conn, "reconciliations", "statement_balance", "INTEGER")
+    _add_column(conn, "reconciliations", "calculated_balance", "INTEGER")
+    _add_column(conn, "reconciliations", "difference", "INTEGER")
+    _add_column(conn, "reconciliations", "notes", "TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_reconciliations_account"
+        " ON reconciliations(account_id, date)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_movements_reconciliation"
+        " ON movements(reconciliation_id)"
+    )
+
+
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
 Step = str | Callable[[sqlite3.Connection], None]
@@ -362,6 +393,8 @@ UPGRADES: dict[int, tuple[Step, ...]] = {
     5: (_upgrade_to_5,),
     # Statement imports, automatic rules and account institution.
     6: (_upgrade_to_6,),
+    # Reconciliation per account: statement balance, calculated balance, difference.
+    7: (_upgrade_to_7,),
 }
 
 

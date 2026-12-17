@@ -52,6 +52,10 @@ explícita y abre su propia conexión corta a través de `connection.py`. No hay
 ORM. La lista combinada de movimientos y traspasos —la que lee la interfaz— vive en `movements`,
 porque es una sola consulta que une ambas tablas.
 
+**`sigma/services/`** — Lógica que combina varias tablas sin ser acceso a datos puro: la
+importación de cartolas, el motor de reglas y `reports` (flujo mensual, patrimonio reconstruido
+mes a mes, categorías, comercios y CSV). Son consultas agregadas de solo lectura.
+
 **`sigma/database.py`** — El ciclo de vida del *archivo*: crear, abrir, migrar, restaurar. Aquí
 viven las reglas de seguridad para carpetas sincronizadas, en un solo lugar.
 
@@ -78,7 +82,8 @@ Cuatro tablas y un diccionario de configuración. El detalle está en
 - **accounts** — de saldo (`debit`) o tarjeta de crédito (`credit`, con cupo).
 - **movements** — gastos e ingresos. Nacen "pendientes de conciliar".
 - **transfers** — plata que se mueve entre cuentas propias; no es gasto ni ingreso.
-- **reconciliations** — el cierre de un grupo de movimientos, con el vínculo a cuáles cerró.
+- **reconciliations** — el cierre de una cuenta contra el saldo del banco, con el vínculo a los
+  movimientos que selló (y, en las de 1.x, un lote global sin saldos).
 - **meta** — versión del esquema y cuentas por defecto.
 
 Los montos son enteros en pesos chilenos. No hay decimales porque el peso no los usa, y los
@@ -90,8 +95,10 @@ enteros no acumulan error.
 2. Eliminar un registro revierte exactamente el cambio que hizo al saldo.
 3. Nada se borra de verdad: todo lleva `deleted_at`.
 4. Un gasto nunca puede dejar una cuenta de saldo en negativo ni pasarse del cupo de una tarjeta.
-5. Una conciliación conserva el neto que registró aunque después se editen sus movimientos: es
-   una foto de lo que era cierto en ese momento.
+5. Una conciliación conserva el neto y los saldos que registró aunque después se editen sus
+   movimientos: es una foto de lo que era cierto en ese momento.
+6. Los reportes solo leen `movements`: los traspasos nunca son ingreso ni gasto, y lo borrado
+   nunca cuenta.
 
 ## Actualización
 

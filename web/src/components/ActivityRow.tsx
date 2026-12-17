@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ArrowRight, Check, Minus, Plus } from 'lucide-react';
 import type { Activity } from '../lib/types';
 import { activityLabel, shortDate } from '../lib/format';
@@ -19,6 +20,8 @@ interface Props {
   onOpen: (item: Activity) => void;
   /** Present only in lists that allow selecting several rows. */
   onToggleCheck?: (item: Activity) => void;
+  /** A control after the amount, such as "Confirmar" in the reconciliation list. */
+  action?: ReactNode;
 }
 
 /**
@@ -37,6 +40,7 @@ export function ActivityRow({
   tabIndex = -1,
   onOpen,
   onToggleCheck,
+  action,
 }: Props) {
   const isTransfer = item.record === 'transfer';
   const toReview = item.review_status === 'to_review';
@@ -124,6 +128,7 @@ export function ActivityRow({
         signed={!isTransfer}
         className="w-28 shrink-0 text-right text-body font-medium"
       />
+      {action}
     </li>
   );
 }

@@ -14,9 +14,13 @@ import type {
   InstalledUpdate,
   MovementEdit,
   MovementKind,
-  PendingMovement,
+  CategoryReport,
+  MerchantReport,
+  Overview,
   Preferences,
   Reconciliation,
+  ReconciliationPreview,
+  ReportRange,
   ReviewStatus,
   Rule,
   RuleInput,
@@ -186,14 +190,38 @@ export const api = {
   deleteTransfer: (id: string) => remove(`/api/transfers/${id}`),
 
   // Reconciliations
-  reconciliations: () => request<Reconciliation[]>('/api/reconciliations'),
-  pending: () =>
-    request<{ summary: { net: number; count: number }; movements: PendingMovement[] }>(
-      '/api/reconciliations/pending',
-    ),
-  reconcile: () => post<Reconciliation>('/api/reconciliations'),
+  reconciliations: (params: { account_id?: string; limit?: number } = {}) =>
+    request<Reconciliation[]>(`/api/reconciliations${queryString(params)}`),
+  reconciliationPreview: (account_id: string, date?: string) =>
+    request<ReconciliationPreview>(`/api/reconciliations/preview${queryString({ account_id, date })}`),
+  reconcile: (payload: {
+    account_id: string;
+    statement_balance: number;
+    date?: string;
+    adjust?: boolean;
+    notes?: string;
+  }) => post<Reconciliation>('/api/reconciliations', payload),
   reconciliationMovements: (id: string) =>
-    request<PendingMovement[]>(`/api/reconciliations/${id}/movements`),
+    request<Activity[]>(`/api/reconciliations/${id}/movements`),
+
+  // Reports
+  reportOverview: (range: ReportRange, account_id?: string) =>
+    request<Overview>(`/api/reports/overview${queryString({ range, account_id })}`),
+  reportCategories: (params: {
+    from: string;
+    to: string;
+    kind?: MovementKind;
+    account_id?: string;
+  }) => request<CategoryReport>(`/api/reports/categories${queryString(params)}`),
+  reportMerchants: (params: {
+    from: string;
+    to: string;
+    limit?: number;
+    account_id?: string;
+  }) => request<MerchantReport>(`/api/reports/merchants${queryString(params)}`),
+  /** The CSV download address, for when there is no native save dialog (`npm run dev`). */
+  exportUrl: (params: { from: string; to: string; account_id?: string; category_id?: string }) =>
+    `/api/reports/export${queryString(params)}`,
 
   // Preferences
   savePreferences: (payload: Preferences) => put<Preferences>('/api/preferences', payload),

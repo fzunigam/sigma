@@ -96,6 +96,7 @@ export interface ActivityFilters {
   uncategorized?: boolean;
   review_status?: ReviewStatus;
   search?: string;
+  reconciliation_id?: string;
   sort?: 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc';
   limit?: number;
 }
@@ -109,22 +110,40 @@ export interface ActivityCounts {
   uncategorized: number;
 }
 
+/**
+ * A close. The ones written by Sigma 1.x were global: no account and no
+ * balances (those fields are `null`); the new ones close a single account.
+ */
 export interface Reconciliation {
   id: string;
   net_amount: number;
   movement_count: number;
   date: string;
   created_at: string;
+  account_id: string | null;
+  account_name: string | null;
+  account_kind: AccountKind | null;
+  /** What the bank said. For a card, the used credit line (what is owed). */
+  statement_balance: number | null;
+  /** What Sigma calculated for that day, before any adjustment. */
+  calculated_balance: number | null;
+  /** `statement_balance - calculated_balance`. */
+  difference: number | null;
+  notes: string;
+  /** An adjustment movement was booked to absorb the difference. */
+  adjusted: boolean;
 }
 
-export interface PendingMovement {
-  id: string;
-  kind: MovementKind;
-  amount: number;
-  description: string;
-  account_id: string;
-  account_name: string;
+/** What the assistant shows for an account before a number is typed. */
+export interface ReconciliationPreview {
+  account: Account;
   date: string;
+  calculated_balance: number;
+  last_reconciliation: Reconciliation | null;
+  to_review_count: number;
+  unreconciled_count: number;
+  /** The last imported statement of the account that carried a closing balance. */
+  statement: { balance: number; date: string | null; filename: string; used: boolean } | null;
 }
 
 export interface Preferences {
@@ -132,15 +151,23 @@ export interface Preferences {
   default_income_account: string;
 }
 
+export interface MonthTotals {
+  period: string;
+  income: number;
+  expense: number;
+  net: number;
+}
+
 export interface Summary {
   accounts: Account[];
   totals: { available: number; debt: number; net: number };
-  pending: { net: number; count: number };
   /** Movements and transfers waiting for a look, in every month. */
   to_review: number;
-  month: { period: string; income: number; expense: number; net: number };
+  month: MonthTotals;
+  previous_month: MonthTotals;
   recent: Activity[];
-  reconciliations: Reconciliation[];
+  /** The day each account was last closed; accounts never closed are absent. */
+  last_reconciled: Record<string, string>;
   preferences: Preferences;
 }
 
@@ -182,6 +209,88 @@ export interface MovFilters {
   account_id?: string;
   category_id?: string;
   search?: string;
+  /** A range of days that replaces the month picker, as when arriving from a report. */
+  date_from?: string;
+  date_to?: string;
+  uncategorized?: boolean;
+  kind?: MovementKind;
+  /** Open on the "Por revisar" tab. Read once on arrival and then cleared. */
+  review?: boolean;
+}
+
+// --- Phase 3: Reports ---------------------------------------------------------
+
+export type ReportRange = '1m' | '3m' | '6m' | '12m' | 'year' | 'all';
+
+export interface MonthFlow {
+  month: string;
+  income: number;
+  expense: number;
+  net: number;
+  /** Percent of income kept; `null` when nothing came in. */
+  savings_rate: number | null;
+}
+
+/** Balances at the end of a month. `debt` is what the cards owe. */
+export interface MonthBalance {
+  month: string;
+  available: number;
+  debt: number;
+  net_worth: number;
+}
+
+export interface Overview {
+  range: ReportRange;
+  account_id: string | null;
+  months: MonthFlow[];
+  totals: { income: number; expense: number; net: number; savings_rate: number | null };
+  balances: MonthBalance[];
+}
+
+export interface CategoryRow {
+  /** `null` is the "Sin categoría" bucket. */
+  category_id: string | null;
+  name: string;
+  color: CategoryColor | null;
+  total: number;
+  count: number;
+  /** Percent of the period's total. */
+  share: number;
+  monthly_average: number;
+  previous_total: number;
+  /** Percent against the period before; `null` when there was nothing to compare. */
+  change: number | null;
+}
+
+export interface CategoryReport {
+  kind: MovementKind;
+  from: string;
+  to: string;
+  months: number;
+  total: number;
+  count: number;
+  previous: { from: string; to: string; total: number; change: number | null };
+  items: CategoryRow[];
+}
+
+export interface MerchantRow {
+  key: string;
+  name: string;
+  total: number;
+  count: number;
+  average: number;
+  monthly_average: number;
+  share: number;
+  last_date: string;
+}
+
+export interface MerchantReport {
+  kind: MovementKind;
+  from: string;
+  to: string;
+  months: number;
+  total: number;
+  items: MerchantRow[];
 }
 
 // --- Phase 2: Rules & Imports -----------------------------------------------

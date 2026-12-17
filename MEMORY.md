@@ -79,3 +79,10 @@ entradas, reorganizar (agrupar, archivar lo viejo).
   Pillow), motor de reglas y sugerencia en Inspector. Capturas confiables en esta máquina vía
   Chrome headless con CDP (`websockets` + `Page.captureScreenshot`) cuando `CGWindowListCreateImage`
   devuelve negro.
+- 2026-12-17 — **Fase 3 (2.0) preparada en `sigma-2`, pendiente de aprobación de capturas:** gráficos en
+  SVG propio sin `recharts` (ADR 0009: colores por variables CSS, nunca verde/rojo, bundle chico);
+  CSV con `;` y BOM (Excel en español), guardado desde Python con diálogo nativo porque WKWebView no
+  descarga; conciliación por cuenta (ADR 0008) con ajuste explícito «Ajuste de conciliación» dentro
+  de la misma transacción; los traspasos no guardan `reconciliation_id`; Resumen ya no tiene
+  formulario (se registra con `⌘N`); atajos Reportes `⌘4`, Importar `⌘5`, Reglas `⌘6`. No hacer
+  commit hasta que el usuario apruebe las capturas oscuro/claro.

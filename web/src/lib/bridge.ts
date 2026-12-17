@@ -11,6 +11,12 @@ interface PywebviewApi {
   choose_database(): Promise<{ path: string | null }>;
   choose_new_database(): Promise<{ path: string | null }>;
   reveal(path: string): Promise<{ ok: boolean }>;
+  export_movements(
+    dateFrom: string,
+    dateTo: string,
+    accountId: string | null,
+    categoryId: string | null,
+  ): Promise<{ path: string | null; error?: string }>;
   open_releases(): Promise<{ ok: boolean }>;
   quit(): Promise<{ ok: boolean }>;
   set_appearance(theme: 'dark' | 'light'): Promise<{ ok: boolean }>;
@@ -59,6 +65,29 @@ export async function chooseNewDatabase(): Promise<string | null> {
 export async function revealInFinder(path: string): Promise<void> {
   const bridge = api();
   if (bridge) await bridge.reveal(path);
+}
+
+/**
+ * Save the movements of a period as a CSV. The native dialog asks where; the
+ * file is built on the Python side, so nothing passes through the page. In the
+ * browser (`npm run dev`) there is no bridge, so the caller falls back to a
+ * plain download link: `available` says which of the two happened.
+ */
+export async function exportMovements(
+  dateFrom: string,
+  dateTo: string,
+  accountId?: string,
+  categoryId?: string,
+): Promise<{ available: boolean; path: string | null; error?: string }> {
+  const bridge = await waitForBridge();
+  if (!bridge) return { available: false, path: null };
+  const result = await bridge.export_movements(
+    dateFrom,
+    dateTo,
+    accountId ?? null,
+    categoryId ?? null,
+  );
+  return { available: true, ...result };
 }
 
 /**

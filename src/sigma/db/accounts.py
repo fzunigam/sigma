@@ -163,6 +163,10 @@ def rename_account_id(db_path: Path, account_id: str, new_id: str) -> dict[str, 
             "UPDATE import_batches SET account_id = ? WHERE account_id = ?", (new_id, account_id)
         )
         conn.execute(
+            "UPDATE reconciliations SET account_id = ? WHERE account_id = ?",
+            (new_id, account_id),
+        )
+        conn.execute(
             "UPDATE rules SET account_id = ? WHERE account_id = ?", (new_id, account_id)
         )
         conn.execute(

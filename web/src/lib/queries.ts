@@ -19,6 +19,8 @@ import type {
   ActivityCounts,
   ActivityFilters,
   Category,
+  MovementKind,
+  ReportRange,
   ReviewStatus,
   Summary,
 } from './types';
@@ -36,11 +38,19 @@ export const keys = {
   counts: ['counts'] as const,
   rules: ['rules'] as const,
   imports: ['imports'] as const,
+  reports: ['reports'] as const,
+  reconciliations: ['reconciliations'] as const,
 };
 
-/** Money moved: the numbers, the lists and the tab counters may all be stale. */
+/** Money moved: the numbers, the lists, the reports and the closes may all be stale. */
 export function invalidateMoney(client: QueryClient): void {
-  for (const queryKey of [keys.summary, keys.activity, keys.counts]) {
+  for (const queryKey of [
+    keys.summary,
+    keys.activity,
+    keys.counts,
+    keys.reports,
+    keys.reconciliations,
+  ]) {
     void client.invalidateQueries({ queryKey });
   }
 }
@@ -106,6 +116,66 @@ export function useImports(enabled = true) {
     queryKey: keys.imports,
     queryFn: () => api.imports(),
     enabled,
+  });
+}
+
+// --- Reports and reconciliations ---------------------------------------------
+
+export function useOverview(range: ReportRange, accountId?: string, enabled = true) {
+  return useQuery({
+    queryKey: [...keys.reports, 'overview', range, accountId ?? null],
+    queryFn: () => api.reportOverview(range, accountId),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+interface PeriodQuery {
+  from: string;
+  to: string;
+  kind?: MovementKind;
+  account_id?: string;
+}
+
+/** `null` waits: the period of "Todo" is not known until the overview answers. */
+export function useCategoryReport(params: PeriodQuery | null) {
+  return useQuery({
+    queryKey: [...keys.reports, 'categories', params],
+    queryFn: () => api.reportCategories(params!),
+    enabled: params !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useMerchants(params: (PeriodQuery & { limit?: number }) | null) {
+  return useQuery({
+    queryKey: [...keys.reports, 'merchants', params],
+    queryFn: () => api.reportMerchants(params!),
+    enabled: params !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReconciliationPreview(accountId: string, date?: string) {
+  return useQuery({
+    queryKey: [...keys.reconciliations, 'preview', accountId, date ?? null],
+    queryFn: () => api.reconciliationPreview(accountId, date),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useReconciliations(accountId?: string, limit?: number) {
+  return useQuery({
+    queryKey: [...keys.reconciliations, 'list', accountId ?? null, limit ?? null],
+    queryFn: () => api.reconciliations({ account_id: accountId, limit }),
+  });
+}
+
+export function useReconciliationMovements(id: string | null) {
+  return useQuery({
+    queryKey: [...keys.reconciliations, 'movements', id],
+    queryFn: () => api.reconciliationMovements(id!),
+    enabled: id !== null,
   });
 }
 
