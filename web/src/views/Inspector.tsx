@@ -5,6 +5,7 @@ import { Button } from '../components/Button';
 import { CategorySelect } from '../components/CategorySelect';
 import { AmountInput, DateInput, Field, Input, Segmented, Select } from '../components/Field';
 import { Money } from '../components/Money';
+import { InspectorRuleCard } from './InspectorRuleCard';
 import { api, ApiError } from '../lib/api';
 import { invalidateMoney } from '../lib/queries';
 import { todayIso } from '../lib/format';
@@ -227,6 +228,17 @@ export function Inspector({
       </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
+        {!isTransfer && (
+          <InspectorRuleCard
+            item={item}
+            categoryId={get('category')}
+            categoryName={
+              categories.find((c) => c.id === get('category'))?.name ?? item.category_name
+            }
+            description={get('description')}
+          />
+        )}
+
         {!isTransfer && (
           <Segmented
             ariaLabel="Tipo de movimiento"

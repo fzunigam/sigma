@@ -35,6 +35,8 @@ _MOJIBAKE_FIXES: tuple[tuple[str, str], ...] = (
     ("n?", "n°"),
 )
 
+_MOJIBAKE_CION_RE = re.compile(r"([CcSsTt])i\?n\b")
+_MOJIBAKE_CION_UPPER_RE = re.compile(r"([CST])I\?N\b")
 _SPACE_RE = re.compile(r"\s+")
 _DMY_FULL_RE = re.compile(r"\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})\b")
 _YMD_RE = re.compile(r"\b(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})\b")
@@ -49,6 +51,8 @@ def clean_text(value: Any) -> str:
     for broken, fixed in _MOJIBAKE_FIXES:
         if broken in text:
             text = text.replace(broken, fixed)
+    text = _MOJIBAKE_CION_RE.sub(r"\1ión", text)
+    text = _MOJIBAKE_CION_UPPER_RE.sub(r"\1IÓN", text)
     return _SPACE_RE.sub(" ", text).strip()
 
 

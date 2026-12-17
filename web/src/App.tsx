@@ -8,6 +8,8 @@ import { Bienvenida } from './views/Bienvenida';
 import { Resumen } from './views/Resumen';
 import { Movimientos } from './views/Movimientos';
 import { Cuentas } from './views/Cuentas';
+import { Importar } from './views/Importar';
+import { Reglas } from './views/Reglas';
 import { Ajustes } from './views/Ajustes';
 import { EditarMovimiento } from './views/EditarMovimiento';
 import { NuevaCuenta } from './views/CuentaModales';
@@ -164,6 +166,16 @@ export default function App() {
           )}
           {view === 'cuentas' && (
             <Cuentas summary={summary} onChanged={refresh} notify={notify} />
+          )}
+          {view === 'importar' && (
+            <Importar
+              accounts={summary.accounts}
+              notify={notify}
+              onGoToMovements={() => goToMovements({})}
+            />
+          )}
+          {view === 'reglas' && (
+            <Reglas accounts={summary.accounts} categories={categories} notify={notify} />
           )}
           {view === 'ajustes' && (
             <Ajustes

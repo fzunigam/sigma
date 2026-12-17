@@ -34,6 +34,8 @@ export const keys = {
   categories: ['categories'] as const,
   activity: ['activity'] as const,
   counts: ['counts'] as const,
+  rules: ['rules'] as const,
+  imports: ['imports'] as const,
 };
 
 /** Money moved: the numbers, the lists and the tab counters may all be stale. */
@@ -41,6 +43,15 @@ export function invalidateMoney(client: QueryClient): void {
   for (const queryKey of [keys.summary, keys.activity, keys.counts]) {
     void client.invalidateQueries({ queryKey });
   }
+}
+
+export function invalidateRules(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: keys.rules });
+}
+
+export function invalidateImports(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: keys.imports });
+  invalidateMoney(client);
 }
 
 /** Categories changed: their names and colours are also printed on every row. */
@@ -78,6 +89,23 @@ export function useCounts(filters: ActivityFilters, enabled = true) {
     queryFn: () => api.movementCounts(filters),
     enabled,
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useRules(enabled = true) {
+  return useQuery({
+    queryKey: keys.rules,
+    queryFn: () => api.rules(),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useImports(enabled = true) {
+  return useQuery({
+    queryKey: keys.imports,
+    queryFn: () => api.imports(),
+    enabled,
   });
 }
 

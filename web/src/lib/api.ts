@@ -6,7 +6,11 @@ import type {
   Category,
   CategoryColor,
   CategoryKind,
+  CsvMapping,
   DatabaseStatus,
+  ImportBatch,
+  ImportPreview,
+  ImportRowAction,
   InstalledUpdate,
   MovementEdit,
   MovementKind,
@@ -14,6 +18,11 @@ import type {
   Preferences,
   Reconciliation,
   ReviewStatus,
+  Rule,
+  RuleInput,
+  RuleMatchField,
+  RuleMatchType,
+  RuleTestResult,
   Summary,
   TransferEdit,
   UpdateStatus,
@@ -35,9 +44,10 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
+    const isForm = init?.body instanceof FormData;
     response = await fetch(path, {
       ...init,
-      headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: init?.body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
     });
   } catch {
     throw new ApiError('No se pudo conectar con Sigma. Reinicia la aplicación.', 0);
@@ -107,9 +117,12 @@ export const api = {
     kind: Account['kind'];
     balance?: number;
     credit_limit?: number;
+    institution?: string;
   }) => post<Account>('/api/accounts', payload),
-  updateAccount: (id: string, payload: { name?: string; credit_limit?: number }) =>
-    patch<Account>(`/api/accounts/${encodeURIComponent(id)}`, payload),
+  updateAccount: (
+    id: string,
+    payload: { name?: string; credit_limit?: number; institution?: string },
+  ) => patch<Account>(`/api/accounts/${encodeURIComponent(id)}`, payload),
   renameAccountId: (id: string, newId: string) =>
     put<Account>(`/api/accounts/${encodeURIComponent(id)}/id`, { id: newId }),
   deleteAccount: (id: string) => remove(`/api/accounts/${encodeURIComponent(id)}`),
@@ -184,4 +197,56 @@ export const api = {
 
   // Preferences
   savePreferences: (payload: Preferences) => put<Preferences>('/api/preferences', payload),
+
+  // Rules
+  rules: () => request<Rule[]>('/api/rules'),
+  createRule: (payload: RuleInput) => post<Rule>('/api/rules', payload),
+  updateRule: (id: string, payload: Partial<RuleInput>) => patch<Rule>(`/api/rules/${id}`, payload),
+  deleteRule: (id: string) => remove(`/api/rules/${id}`),
+  testRule: (payload: {
+    match_field?: RuleMatchField;
+    match_type?: RuleMatchType;
+    match_value: string;
+    account_id?: string | null;
+    kind_filter?: MovementKind | null;
+    sample_text?: string;
+  }) => post<RuleTestResult>('/api/rules/test', payload),
+  ruleMatches: (id: string) => request<RuleTestResult>(`/api/rules/${id}/matches`),
+  applyRule: (id: string) =>
+    post<{ updated: number; converted_to_transfers: number }>(`/api/rules/${id}/apply`),
+
+  // Imports
+  imports: () => request<ImportBatch[]>('/api/imports'),
+  previewImport: (file: File, options?: { account_id?: string; csv_mapping?: CsvMapping }) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (options?.account_id) form.append('account_id', options.account_id);
+    if (options?.csv_mapping) form.append('csv_mapping', JSON.stringify(options.csv_mapping));
+    return request<ImportPreview>('/api/imports/preview', { method: 'POST', body: form });
+  },
+  commitImport: (payload: {
+    account_id: string;
+    source: string;
+    filename: string;
+    statement_end_date?: string | null;
+    statement_balance?: number | null;
+    remember_institution?: boolean;
+    csv_mapping?: CsvMapping | null;
+    rows: {
+      date: string;
+      kind: MovementKind;
+      amount: number;
+      raw_description: string;
+      description: string;
+      action: ImportRowAction;
+      category_id?: string | null;
+      transfer_account_id?: string | null;
+      auto_confirm?: boolean;
+      manual_movement_id?: string | null;
+    }[];
+  }) => post<ImportBatch>('/api/imports/commit', payload),
+  undoImport: (batchId: string) =>
+    request<{ removed_movements: number; removed_transfers: number }>(`/api/imports/${batchId}`, {
+      method: 'DELETE',
+    }),
 };

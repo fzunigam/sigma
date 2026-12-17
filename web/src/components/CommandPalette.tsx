@@ -8,8 +8,10 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Sun,
   Tag,
+  Upload,
   Wallet,
 } from 'lucide-react';
 import { CategoryDot } from './CategoryDot';
@@ -114,6 +116,12 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
             </Command.Item>
             <Command.Item className={item} value="Cuentas" onSelect={run(() => actions.go('cuentas'))}>
               <Wallet size={14} /> Cuentas
+            </Command.Item>
+            <Command.Item className={item} value="Importar cartolas" keywords={['xlsx', 'pdf', 'csv', 'banco']} onSelect={run(() => actions.go('importar'))}>
+              <Upload size={14} /> Importar
+            </Command.Item>
+            <Command.Item className={item} value="Reglas automáticas" keywords={['automatizar', 'categorizar']} onSelect={run(() => actions.go('reglas'))}>
+              <Sparkles size={14} /> Reglas
             </Command.Item>
             <Command.Item className={item} value="Ajustes" onSelect={run(() => actions.go('ajustes'))}>
               <Settings size={14} /> Ajustes

@@ -1,12 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
-import { AmountInput, Field, Input, Segmented } from '../components/Field';
+import { AmountInput, Field, Input, Segmented, Select } from '../components/Field';
 import { api, ApiError } from '../lib/api';
 import { money } from '../lib/format';
 import type { Account } from '../lib/types';
 
 export type Notify = { success: (text: string) => void; error: (text: string) => void };
+
+const INSTITUTIONS = [
+  { value: '', label: 'Ninguna (manual)' },
+  { value: 'santander_cta_cte', label: 'Santander — Cuenta Corriente' },
+  { value: 'santander_tc', label: 'Santander — Tarjeta de Crédito' },
+  { value: 'bancoestado_cuentarut', label: 'BancoEstado — CuentaRUT' },
+];
 
 // --- Create ----------------------------------------------------------------
 
@@ -23,6 +30,7 @@ export function NuevaCuenta({
   const [kind, setKind] = useState<Account['kind']>('debit');
   const [balance, setBalance] = useState('');
   const [limit, setLimit] = useState('');
+  const [institution, setInstitution] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -42,6 +50,7 @@ export function NuevaCuenta({
         kind,
         balance: kind === 'debit' ? Number(balance || 0) : 0,
         credit_limit: kind === 'credit' ? Number(limit || 0) : 0,
+        institution,
       });
       notify.success('Cuenta creada.');
       onDone();
@@ -107,6 +116,16 @@ export function NuevaCuenta({
           </Field>
         )}
 
+        <Field label="Banco para cartolas" htmlFor="nueva-inst" hint="Opcional, para detectar la cuenta al importar.">
+          <Select id="nueva-inst" value={institution} onChange={(e) => setInstitution(e.target.value)}>
+            {INSTITUTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
         {error && <p className="text-xs text-negative">{error}</p>}
       </form>
     </Modal>
@@ -128,6 +147,7 @@ export function EditarCuenta({
 }) {
   const [name, setName] = useState(account.name);
   const [limit, setLimit] = useState(String(account.credit_limit || ''));
+  const [institution, setInstitution] = useState(account.institution ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -140,6 +160,7 @@ export function EditarCuenta({
       await api.updateAccount(account.id, {
         name: name.trim(),
         ...(account.kind === 'credit' ? { credit_limit: Number(limit || 0) } : {}),
+        institution,
       });
       notify.success('Cuenta actualizada.');
       onDone();
@@ -195,6 +216,16 @@ export function EditarCuenta({
             />
           </Field>
         )}
+
+        <Field label="Banco para cartolas" htmlFor="editar-inst">
+          <Select id="editar-inst" value={institution} onChange={(e) => setInstitution(e.target.value)}>
+            {INSTITUTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
         {error && <p className="text-xs text-negative">{error}</p>}
 

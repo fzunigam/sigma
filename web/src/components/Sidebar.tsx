@@ -1,18 +1,36 @@
-import { ArrowLeftRight, LayoutGrid, Moon, Plus, Settings, Sun, Wallet } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  LayoutGrid,
+  Moon,
+  Plus,
+  Settings,
+  Sparkles,
+  Sun,
+  Upload,
+  Wallet,
+} from 'lucide-react';
 import { Logo } from './Logo';
 import { Money } from './Money';
 import { UpdateNotice } from './UpdateNotice';
 import type { Account, DatabaseStatus } from '../lib/types';
 
-export type View = 'resumen' | 'movimientos' | 'cuentas' | 'ajustes';
+export type View = 'resumen' | 'movimientos' | 'cuentas' | 'importar' | 'reglas' | 'ajustes';
+
+type NavItem = { id: View; label: string; icon: typeof LayoutGrid; key: string };
 
 // Shortcuts mirror the native menu (`sigma/native.py`).
-const NAV: { id: View; label: string; icon: typeof LayoutGrid; key: string }[] = [
+const NAV_MAIN: NavItem[] = [
   { id: 'resumen', label: 'Resumen', icon: LayoutGrid, key: '1' },
   { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight, key: '2' },
   { id: 'cuentas', label: 'Cuentas', icon: Wallet, key: '3' },
-  { id: 'ajustes', label: 'Ajustes', icon: Settings, key: ',' },
 ];
+
+const NAV_AUTOMATION: NavItem[] = [
+  { id: 'importar', label: 'Importar', icon: Upload, key: '4' },
+  { id: 'reglas', label: 'Reglas', icon: Sparkles, key: '5' },
+];
+
+const NAV_SYSTEM: NavItem[] = [{ id: 'ajustes', label: 'Ajustes', icon: Settings, key: ',' }];
 
 interface Props {
   view: View;
@@ -100,44 +118,43 @@ export function Sidebar({
         )}
       </section>
 
-      <nav className="flex-1 px-3 pt-5 space-y-0.5">
-        {NAV.map(({ id, label, icon: Icon, key }) => {
-          const active = view === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onNavigate(id)}
-              aria-current={active ? 'page' : undefined}
-              title={`${label} (⌘${key})`}
-              className={`group flex items-center gap-2.5 w-full h-8 px-2.5 rounded-[8px]
-                active:scale-[0.98] text-body transition-all duration-150
-                ${
-                  active
-                    ? 'bg-surface text-text font-medium shadow-[var(--shadow-card)] ring-1 ring-line'
-                    : 'text-text-muted hover:text-text hover:bg-surface-hover/60'
-                }`}
-            >
-              <Icon size={15} className={active ? 'text-accent' : ''} />
-              <span className="flex-1 text-left">{label}</span>
-              {id === 'movimientos' && toReview > 0 ? (
-                <span
-                  title={`${toReview} por revisar`}
-                  className="min-w-5 h-[18px] px-1.5 grid place-items-center rounded-full
-                    bg-accent-soft text-accent text-label font-medium tnum"
-                >
-                  {toReview}
-                </span>
-              ) : (
-                <kbd
-                  className="opacity-0 transition-opacity group-hover:opacity-100"
-                >
-                  ⌘{key}
-                </kbd>
-              )}
-            </button>
-          );
-        })}
+      <nav className="flex-1 px-3 pt-5 space-y-4 overflow-y-auto">
+        <div className="space-y-0.5">
+          {NAV_MAIN.map((item) => (
+            <NavButton
+              key={item.id}
+              item={item}
+              active={view === item.id}
+              toReview={item.id === 'movimientos' ? toReview : 0}
+              onClick={() => onNavigate(item.id)}
+            />
+          ))}
+        </div>
+
+        <div className="space-y-0.5">
+          <p className="eyebrow px-2.5 pb-1">Automatización</p>
+          {NAV_AUTOMATION.map((item) => (
+            <NavButton
+              key={item.id}
+              item={item}
+              active={view === item.id}
+              toReview={0}
+              onClick={() => onNavigate(item.id)}
+            />
+          ))}
+        </div>
+
+        <div className="space-y-0.5 pt-1 border-t border-line">
+          {NAV_SYSTEM.map((item) => (
+            <NavButton
+              key={item.id}
+              item={item}
+              active={view === item.id}
+              toReview={0}
+              onClick={() => onNavigate(item.id)}
+            />
+          ))}
+        </div>
       </nav>
 
       <footer className="p-3 border-t border-line">
@@ -160,5 +177,48 @@ export function Sidebar({
         </div>
       </footer>
     </aside>
+  );
+}
+
+function NavButton({
+  item,
+  active,
+  toReview,
+  onClick,
+}: {
+  item: NavItem;
+  active: boolean;
+  toReview: number;
+  onClick: () => void;
+}) {
+  const Icon = item.icon;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      title={`${item.label} (⌘${item.key})`}
+      className={`group flex items-center gap-2.5 w-full h-8 px-2.5 rounded-[8px]
+        active:scale-[0.98] text-body transition-all duration-150
+        ${
+          active
+            ? 'bg-surface text-text font-medium shadow-[var(--shadow-card)] ring-1 ring-line'
+            : 'text-text-muted hover:text-text hover:bg-surface-hover/60'
+        }`}
+    >
+      <Icon size={15} className={active ? 'text-accent' : ''} />
+      <span className="flex-1 text-left">{item.label}</span>
+      {toReview > 0 ? (
+        <span
+          title={`${toReview} por revisar`}
+          className="min-w-5 h-[18px] px-1.5 grid place-items-center rounded-full
+            bg-accent-soft text-accent text-label font-medium tnum"
+        >
+          {toReview}
+        </span>
+      ) : (
+        <kbd className="opacity-0 transition-opacity group-hover:opacity-100">⌘{item.key}</kbd>
+      )}
+    </button>
   );
 }
