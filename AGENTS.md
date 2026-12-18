@@ -79,9 +79,8 @@ de esto parece necesario, discútelo antes de escribir código.
 `MEMORY.md`, en la raíz, guarda lo que no vive en otro documento: preferencias, correcciones,
 patrones de trabajo y decisiones del tipo "no volver a proponer".
 
-- Al iniciar sesión, léela. Los hooks globales de `~/.claude/hooks/` (`memory-load.sh` en
-  SessionStart, `memory-update-prompt.sh` en Stop) la cargan y piden revisarla al cerrar; los
-  detectan porque buscan un `MEMORY.md` subiendo desde el directorio de trabajo.
+- Al iniciar sesión, léela. Los hooks del repo en `.claude/settings.json` (`.claude/hooks/cerebro.py`
+  `load` en SessionStart y `check` en Stop) la cargan y piden revisarla al cerrar.
 - Registra apenas aparezca una corrección, una decisión con su porqué, una preferencia explícita o
   un patrón, en su sección y con fecha absoluta.
 - Lo que ya está en este archivo, en `docs/`, en el changelog o en git no se duplica allí.
