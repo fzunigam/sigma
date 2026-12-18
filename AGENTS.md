@@ -1,51 +1,27 @@
 # Sigma
 
 Aplicación de escritorio para macOS y Windows que registra finanzas personales. Un solo usuario,
-un solo archivo de datos, sin servidor ni cuentas en la nube.
+un solo archivo `.db` SQLite que elige la persona, sin servidor ni cuentas en la nube; los montos
+son pesos enteros (CLP).
 
 **La regla que manda sobre todas las demás: si una función hace que la aplicación sea más difícil
 de usar, no va.** Sigma ya fue una herramienta que creció hasta volverse incómoda; la versión 1.0
 existe para revertir eso.
 
-## Stack real
-
-| Capa | Qué es |
-|---|---|
-| Datos | SQLite, montos en pesos enteros, un archivo `.db` que el usuario elige |
-| Backend | Python 3.12 + FastAPI, escuchando solo en `127.0.0.1` |
-| Ventana | pywebview (WKWebView en macOS, Edge WebView2 en Windows) |
-| Interfaz | Vite + React 18 + TypeScript estricto + Tailwind v4 + TanStack Query + cmdk |
-| Empaquetado | PyInstaller (`Sigma.spec` único) → `dist/Sigma.app` (macOS) y `dist/Sigma/Sigma.exe` (Windows) |
-
-No hay CLI, no hay paquete en PyPI, no hay build de Linux. Ambas plataformas salen del mismo código
-y del mismo release en GitHub al empujar un solo tag `vX.Y.Z`.
-
-## Estructura
-
-```
-src/sigma/
-  main.py          Arranque: servidor en un hilo + ventana nativa
-  api.py           Arma la app: errores, routers y archivos estáticos
-  routers/         Rutas HTTP (todo bajo /api), un módulo por tema
-  database.py      Ciclo de vida del archivo .db: crear, abrir, migrar, restaurar
-  settings.py      Ajustes de la app (ruta del .db, recientes, tema)
-  bridge.py        Diálogos nativos de archivo expuestos a JavaScript
-  db/              Acceso a datos, un módulo por tema
-  services/        Lógica que cruza tablas: importación, reglas, reportes, traspasos, recurrentes
-web/src/
-  lib/             api, queries (react-query), format, period, bridge, types
-  components/      Piezas reutilizables
-  views/           Una por pantalla
-tests/             pytest, sin dependencias entre archivos
-docs/              Ver docs/README.md
-```
+Backend Python 3.12 + FastAPI (solo `127.0.0.1`, rutas `/api` en `src/sigma/routers/`) y
+ventana nativa con pywebview (WKWebView en macOS, Edge WebView2 en Windows; `bridge.py` expone
+diálogos nativos a JS). Interfaz en Vite + React 18 + TypeScript estricto + Tailwind v4 + TanStack
+Query + cmdk. PyInstaller (`Sigma.spec` único) empaqueta macOS (`dist/Sigma.app`) y Windows
+(`dist/Sigma/Sigma.exe` y `Sigma-Setup.exe`) desde el mismo código y el mismo tag `vX.Y.Z`.
+No hay CLI, no hay paquete en PyPI, no hay build de Linux. Ver `docs/README.md` para la
+documentación técnica.
 
 ## Comandos
 
 ```bash
 make install   # dependencias de Python y de la interfaz
 make dev       # abrir la aplicación
-make check     # lint + tests (esto es lo que corre CI)
+make check     # lint + tests + build web (esto es lo que corre CI)
 make app       # construir dist/Sigma.app
 ```
 
@@ -78,8 +54,9 @@ imagen, y nunca en verde, rojo, ámbar o el acento. El original es `assets/logo.
 cambia también `Logo.tsx` y se corre `make logo`. Reglas completas en `docs/interfaz.md`
 ("Identidad visual") y el porqué en `docs/decisiones/0007-identidad-visual.md`.
 
-**Tests.** Cada cambio de comportamiento en `sigma/db/` o en `sigma/routers/` necesita un test. La
-suite corre en menos de dos segundos; no hay excusa para no ejecutarla.
+**Tests.** Cada cambio de comportamiento en `sigma/db/` o en `sigma/routers/` necesita un test en
+`tests/` (pytest, sin dependencias entre archivos). La suite es rápida; no hay excusa para no
+ejecutarla.
 
 **Privacidad (cero PII).** El repositorio es público y open source. Nunca se sube nada personal:
 ni archivos reales (cartolas `.xlsx`/`.pdf`/`.csv`, bases `.db`), ni saldos, números de cuenta o
@@ -90,12 +67,7 @@ de importación usan exclusivamente datos sintéticos.
 **Changelog.** Registra los cambios que se notan al usar la aplicación en `CHANGELOG.md`, bajo
 `[Unreleased]`, usando Added / Changed / Removed / Fixed. Los refactors internos no van.
 
-**Versiones.** Al publicar una versión (tag `vX.Y.Z` en GitHub): sube `version` en `pyproject.toml`
-y `__version__` en `src/sigma/__init__.py`, y mueve `[Unreleased]` del changelog a esa versión con
-la fecha del día. Además, **reconstruye e instala la app local** (`make app`, reemplazar
-`/Applications/Sigma.app`) para que quede en la misma versión que el tag. `~/Library/Application
-Support/Sigma/settings.json` vive fuera del `.app`, así que reinstalar no toca la base de datos
-elegida ni el tema — no hay que hacer nada especial para conservarlos.
+**Versiones.** Al publicar una versión (`vX.Y.Z`), sigue `.claude/skills/release/SKILL.md` (`main` requiere PR).
 
 ## Fuera de alcance
 

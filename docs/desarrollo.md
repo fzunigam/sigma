@@ -29,7 +29,7 @@ de bienvenida muestra un campo de texto para escribir la ruta a mano.
 ## Verificar
 
 ```bash
-make check       # lint (ruff + tsc) y tests; es lo mismo que corre CI
+make check       # lint (ruff + tsc), tests y build web; es lo mismo que corre CI
 make test
 make lint
 ```
@@ -98,13 +98,14 @@ Las fixtures compartidas (`db`, `wallet`, `card`) están en `tests/conftest.py`.
 
 ## Publicar una versión
 
-1. Subir la versión en `pyproject.toml` y en `src/sigma/__init__.py`. `Sigma.spec` la lee de ahí,
-   no hay que tocarlo.
-2. Cerrar la sección `[Unreleased]` del `CHANGELOG.md` con la fecha.
-3. `make check && make app`.
-4. Probar `dist/Sigma.app` abriéndola desde `/Applications`.
-5. Etiquetar y empujar: `git tag v1.0.0 && git push origin v1.0.0`.
+1. Crear una rama desde `origin/main` (`main` requiere PR con CI en verde).
+2. Subir la versión en `pyproject.toml` y en `src/sigma/__init__.py`. `Sigma.spec` y `scripts/sigma.iss`
+   la leen de ahí, no hay que tocarlos.
+3. Cerrar la sección `[Unreleased]` del `CHANGELOG.md` con la fecha.
+4. `make check`, abrir PR a `main` y esperar que pasen `test (macos-latest)` y `test (windows-latest)`.
+5. Tras fusionar el PR, actualizar `main`, etiquetar y empujar: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+6. Reconstruir e instalar la app local (`make app` y reemplazar `/Applications/Sigma.app`).
 
-El resto lo hace `.github/workflows/release.yml`: construye la app, verifica su firma, la comprime
-y crea la release de GitHub con `Sigma-AppleSilicon.app.zip` adjunto. No hay que subir nada a
-mano, y la aplicación no se distribuye por PyPI ni por ningún índice.
+El resto lo hace `.github/workflows/release.yml`: construye las apps de macOS y Windows, verifica
+los artefactos y crea la release de GitHub. No hay que subir nada a mano, y la aplicación no se
+distribuye por PyPI ni por ningún índice.

@@ -7,7 +7,7 @@ help:
 	@echo "make api       Solo el backend, para trabajar con 'npm run dev'"
 	@echo "make test      Ejecutar los tests"
 	@echo "make lint      Revisar el estilo del código"
-	@echo "make check     lint + test"
+	@echo "make check     lint + test + build web"
 	@echo "make app       Construir dist/Sigma.app"
 	@echo "make logo      Regenerar web/public/logo.png desde assets/logo.svg"
 	@echo "make clean     Borrar artefactos de compilación"
@@ -33,7 +33,7 @@ lint:
 	python3.12 -m ruff check .
 	cd web && npx tsc --noEmit
 
-check: lint test
+check: lint test web
 
 app:
 	bash scripts/build_macos_app.sh
