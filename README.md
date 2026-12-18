@@ -133,7 +133,7 @@ servicio.
 ```bash
 make install   # dependencias
 make dev       # abrir la aplicación
-make check     # lint y tests
+make check     # lint, tests y build web
 make app       # construir dist/Sigma.app
 ```
 
