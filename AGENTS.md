@@ -55,8 +55,10 @@ cambia también `Logo.tsx` y se corre `make logo`. Reglas completas en `docs/int
 ("Identidad visual") y el porqué en `docs/decisiones/0007-identidad-visual.md`.
 
 **Tests.** Cada cambio de comportamiento en `sigma/db/` o en `sigma/routers/` necesita un test en
-`tests/` (pytest, sin dependencias entre archivos). La suite es rápida; no hay excusa para no
-ejecutarla.
+`tests/` (pytest, sin dependencias entre archivos). Mientras trabajas, corre los tests de lo que
+tocaste; `make check` completo va una vez, antes del commit o del PR. No lo repitas si nada cambió
+desde entonces: CI lo vuelve a correr, y el hook Stop revisa lo que quede sin commitear. En lo que
+puede dañar datos (esquema, saldos, importaciones, respaldos) revisa todo lo que haga falta.
 
 **Privacidad (cero PII).** El repositorio es público y open source. Nunca se sube nada personal:
 ni archivos reales (cartolas `.xlsx`/`.pdf`/`.csv`, bases `.db`), ni saldos, números de cuenta o
