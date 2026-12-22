@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Verify Sigma changes from a fresh clone using isolated synthetic data, API checks, a failing case, and a UI screenshot.
+description: Verify a Sigma behavior or UI change end to end with isolated synthetic data, API checks, a failing case, and a UI screenshot. Not needed for docs or comment-only changes.
 ---
 
 # Verify Sigma
@@ -12,12 +12,23 @@ Verify changes end-to-end without ever touching the user's real `.db` or `settin
 - **Never** read, copy, or point `SIGMA_SETTINGS_DIR` at the user's real settings directory or real `.db` files.
 - Use **synthetic data only** (demo account names, whole-peso integers, no real statements or PII).
 - Exercise the specific endpoints/views touched by the change, **plus** at least one expected **failing case**.
-- Show the command output and inspect the rendered screenshot before reporting success.
+- Report what you ran and its result, and inspect the rendered screenshot if the UI changed.
 
-## 1. Fresh-clone install & static/test suite
+## How much to verify
+
+| Change | Run |
+|---|---|
+| Docs, comments | Nothing here; read the diff |
+| Logic in `sigma/db/`, `sigma/routers/` or `services/` | Sections 1 and 3, using the section 2 setup |
+| UI | All sections, both themes |
+| Schema, balances, imports, backups, release | All sections, plus whatever else the risk calls for |
+
+One pass is enough. Repeat a step only if the code changed after it.
+
+## 1. Static checks and test suite
 
 ```bash
-make install
+make install   # only in a fresh clone, or if dependencies changed
 make check
 ```
 
@@ -86,13 +97,17 @@ FAIL_CODE=$(curl -sS -o "$FAIL_BODY" -w "%{http_code}" -X POST "$BASE_URL/api/mo
 echo "Failing case HTTP $FAIL_CODE: $(cat "$FAIL_BODY")"
 [ "$FAIL_CODE" = "400" ]
 
-# 4. Render compiled web UI and capture screenshot (macOS Google Chrome)
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+# 4. Render compiled web UI and capture screenshot. It is saved outside TMP_DIR, which cleanup deletes.
+# Set CHROME to your Chrome or Chromium binary when not on macOS.
+CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+SHOT="${SHOT:-${TMPDIR:-/tmp}/sigma-verify.png}"
 if [ -x "$CHROME" ]; then
   "$CHROME" --headless=new --disable-gpu --no-first-run \
     --window-size=1280,820 --virtual-time-budget=3000 \
-    --screenshot="$TMP_DIR/verify.png" "$BASE_URL/" >/dev/null 2>&1
-  ls -lh "$TMP_DIR/verify.png"
+    --screenshot="$SHOT" "$BASE_URL/" >/dev/null 2>&1
+  ls -lh "$SHOT"
+else
+  echo "Screenshot skipped: no Chrome at $CHROME (report it as not checked)"
 fi
 ```
 
@@ -100,4 +115,4 @@ fi
 
 Before finishing verification for a task:
 - Run targeted API requests or UI flows exercising the exact behavior you changed (happy path + an error/validation case).
-- If the UI changed, open `$TMP_DIR/verify.png` (or copy it to your session scratch directory before `cleanup` runs) and inspect it visually in both dark and light themes (`PUT /api/theme` with `{"theme":"light"}` / `{"theme":"dark"}`).
+- If the UI changed, open the `$SHOT` image and inspect it visually in both dark and light themes (`PUT /api/theme` with `{"theme":"light"}` / `{"theme":"dark"}`).
