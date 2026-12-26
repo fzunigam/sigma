@@ -18,9 +18,22 @@ from sigma.db.schema import new_id, seed_default_categories
 
 KINDS = ("expense", "income", "both")
 
-# Tokens of the interface palette (`--cat-*`). Green, red and amber are left out
-# on purpose: they mean something else in this app.
-COLORS = ("slate", "blue", "sky", "indigo", "violet", "fuchsia", "stone")
+# Tokens of the interface palette (`--cat-*`). Green and red are left out
+# on purpose: they are the sign of an amount.
+COLORS = (
+    "slate",
+    "blue",
+    "sky",
+    "teal",
+    "indigo",
+    "violet",
+    "fuchsia",
+    "pink",
+    "orange",
+    "yellow",
+    "brown",
+    "stone",
+)
 
 MAX_NAME = 40
 

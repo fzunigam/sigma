@@ -5,6 +5,16 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-26
+
+### Changed
+- **Más colores para las categorías.** Ahora son doce y se distinguen mejor entre sí: se suman
+  turquesa, rosado, naranjo, amarillo y café.
+
+### Fixed
+- **Los diálogos abiertos desde una tarjeta ya no salen cortados.** «Nueva categoría» quedaba
+  recortada y detrás de «Base de datos».
+
 ## [2.1.1] - 2026-12-17
 
 ### Added

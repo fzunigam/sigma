@@ -128,8 +128,8 @@ que es el saldo en una y el cupo restante en la otra.
 
 Son planas y opcionales: un movimiento puede no tener ninguna. `kind` dice para qué movimientos se
 ofrece (gastos, ingresos o ambos), pero solo ordena las opciones: no impide archivar un ingreso
-bajo una categoría de gastos. Los colores son siete tonos de la paleta (`--cat-*`) que evitan
-verde, rojo y ámbar. **Archivar** marca `deleted_at` y deja la categoría puesta en los movimientos
+bajo una categoría de gastos. Los colores son doce tonos de la paleta (`--cat-*`) que evitan
+verde y rojo. **Archivar** marca `deleted_at` y deja la categoría puesta en los movimientos
 que ya la tenían, así un mes pasado se ve igual; solo deja de ofrecerse para movimientos nuevos.
 Un archivo nuevo trae un conjunto inicial sobrio; uno existente que pasa a la versión 5 **no**
 recibe categorías (se pueden agregar desde el servidor con `POST /api/categories/defaults`, que no

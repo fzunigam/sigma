@@ -7,9 +7,14 @@ export type CategoryColor =
   | 'slate'
   | 'blue'
   | 'sky'
+  | 'teal'
   | 'indigo'
   | 'violet'
   | 'fuchsia'
+  | 'pink'
+  | 'orange'
+  | 'yellow'
+  | 'brown'
   | 'stone';
 
 export interface Category {

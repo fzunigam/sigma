@@ -208,7 +208,7 @@ function CategoriaModal({
         </Field>
 
         <Field label="Color" htmlFor="categoria-color">
-          <div role="radiogroup" aria-label="Color" className="flex gap-2">
+          <div role="radiogroup" aria-label="Color" className="grid grid-cols-6 gap-2 w-fit">
             {CATEGORY_COLORS.map((value) => (
               <button
                 key={value}
