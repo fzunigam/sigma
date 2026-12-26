@@ -114,6 +114,10 @@ los gastos que correspondan (y en los ingresos, si te dieron un anticipo: se des
 nuevo. Cada una se puede abrir y exportar a PDF para enviarla. Marcar o rendir no cambia tus saldos. No es lo mismo que conciliar, que compara una cuenta con
 el banco.
 
+**Me deben** es para acordarte de quién te debe plata. Anotas la persona, el monto y, si quieres, por
+qué; cuando te paga, *Ya me pagó*. Es solo un registro: no toca tus saldos, movimientos ni reportes. Si
+la plata vuelve a una de tus cuentas, regístrala como cualquier ingreso.
+
 **Movimientos** muestra un mes a la vez, con sus totales de ingresos, gastos y balance. El
 buscador de arriba mira en todo tu historial, no solo en el mes que tienes a la vista, y no
 distingue mayúsculas ni tildes.

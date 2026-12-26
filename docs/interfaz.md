@@ -91,9 +91,9 @@ cerrado (`tracking-tight`). No hay lema, otra fuente ni versión del nombre en m
 
 **Barra lateral:** logo, **Saldos** en vivo (un clic filtra Movimientos por esa cuenta; `+` crea una
 cuenta; los saldos son texto neutro, nunca verde ni rojo), navegación (Resumen, Movimientos con una
-insignia de «por revisar», Cuentas, Reportes, Rendiciones con una insignia de «por rendir», sección Automatización con Importar, Reglas y Recurrentes, y Ajustes) y, al
+insignia de «por revisar», Cuentas, Reportes, Rendiciones con una insignia de «por rendir», Me deben con una insignia de deudas pendientes, sección Automatización con Importar, Reglas y Recurrentes, y Ajustes) y, al
 pie, el nombre del `.db`, la versión y el tema. Navegación: Resumen `⌘1`, Movimientos `⌘2`,
-Cuentas `⌘3`, Reportes `⌘4`, Importar `⌘5` (también `⌘I`), Reglas `⌘6`, Recurrentes `⌘7`, Rendiciones `⌘8`, Ajustes `⌘,`. La conciliación no tiene entrada propia:
+Cuentas `⌘3`, Reportes `⌘4`, Importar `⌘5` (también `⌘I`), Reglas `⌘6`, Recurrentes `⌘7`, Rendiciones `⌘8`, Me deben `⌘9`, Ajustes `⌘,`. La conciliación no tiene entrada propia:
 se abre desde Cuentas o desde Resumen y deja *Cuentas* iluminada.
 
 **Barra superior:** el buscador-paleta (`⌘K`) y `+ Nuevo` (`⌘N`). La paleta salta de vista, filtra
@@ -117,7 +117,7 @@ los atajos y los totales del filtro activo.
 | `↵` | Confirmar la fila abierta y avanzar |
 | `Esc` | Quitar la selección |
 | `⌘K` / `⌘N` / `⌘I` | Buscar o ir a, registrar, importar |
-| `⌘1`…`⌘8` | Ir a cada pantalla |
+| `⌘1`…`⌘9` | Ir a cada pantalla |
 | `?` o `⌘/` | Mostrar la lista de atajos |
 
 La lista completa está dentro de la app (menú Ayuda → Atajos de teclado) y en el menú Archivo e Ir.
@@ -192,6 +192,13 @@ marca. A la derecha, el **total a pedir** (gastos menos ingresos, neutro: es un 
 nombre opcional y **Rendir**. Abajo, las rendiciones hechas; cada una abre sus movimientos y ofrece
 *Exportar PDF* y *Deshacer rendición*. La marca se pone en el registro rápido, en el inspector o en lote. En las filas
 es un recibo: en acento si está por rendir, tenue si ya se rindió.
+
+## Me deben
+
+A la izquierda, lo **pendiente**: una fila por deuda, y si alguien debe más de una, sus filas quedan juntas
+bajo su nombre y su total. Un clic en la fila la edita; *Ya me pagó* la pasa a **Ya pagadas**, desde
+donde *Aún me debe* la devuelve. A la derecha, cuánto te deben en total y el formulario para anotar. Los
+montos son neutros: es un recordatorio, no plata que entró.
 
 ## Componentes
 

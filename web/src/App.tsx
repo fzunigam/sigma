@@ -11,6 +11,7 @@ import { Conciliar } from './views/Conciliar';
 import { Cuentas } from './views/Cuentas';
 import { Reportes } from './views/Reportes';
 import { Importar } from './views/Importar';
+import { Deudas } from './views/Deudas';
 import { Rendiciones } from './views/Rendiciones';
 import { Reglas } from './views/Reglas';
 import { Ajustes } from './views/Ajustes';
@@ -18,7 +19,7 @@ import { Recurrentes } from './views/Recurrentes';
 import { api, ApiError } from './lib/api';
 import * as bridge from './lib/bridge';
 import { focusTarget, useCommands, type Command } from './lib/commands';
-import { invalidateMoney, useCategories, useSummary } from './lib/queries';
+import { invalidateMoney, useCategories, useDebts, useSummary } from './lib/queries';
 import type { DatabaseStatus, MovFilters } from './lib/types';
 
 export default function App() {
@@ -37,6 +38,7 @@ export default function App() {
   const summaryQuery = useSummary(isOpen);
   const summary = summaryQuery.data;
   const categories = useCategories(isOpen).data ?? [];
+  const owed = useDebts(isOpen).data?.filter((debt) => !debt.paid_at).length ?? 0;
 
   const loadDatabase = useCallback(async () => {
     const status = await api.databaseStatus();
@@ -140,6 +142,7 @@ export default function App() {
         onNewAccount={() => setOverlay({ type: 'account' })}
         toReview={summary.to_review}
         toClaim={summary.to_claim}
+        owed={owed}
         database={database}
         theme={database.theme}
         onToggleTheme={toggleTheme}
@@ -206,6 +209,7 @@ export default function App() {
               onGoToMovements={() => goToMovements({})}
             />
           )}
+          {view === 'deudas' && <Deudas notify={notify} />}
           {view === 'importar' && (
             <Importar
               accounts={summary.accounts}

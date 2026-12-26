@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   BarChart3,
+  HandCoins,
   LayoutGrid,
   Moon,
   Plus,
@@ -25,6 +26,7 @@ export type View =
   | 'conciliar'
   | 'reportes'
   | 'rendiciones'
+  | 'deudas'
   | 'importar'
   | 'reglas'
   | 'recurrentes'
@@ -39,6 +41,7 @@ const NAV_MAIN: NavItem[] = [
   { id: 'cuentas', label: 'Cuentas', icon: Wallet, key: '3' },
   { id: 'reportes', label: 'Reportes', icon: BarChart3, key: '4' },
   { id: 'rendiciones', label: 'Rendiciones', icon: ReceiptText, key: '8' },
+  { id: 'deudas', label: 'Me deben', icon: HandCoins, key: '9' },
 ];
 
 const NAV_AUTOMATION: NavItem[] = [
@@ -61,6 +64,8 @@ interface Props {
   toReview: number;
   /** Movements marked to be paid back; shown as a badge on Rendiciones. */
   toClaim: number;
+  /** Debts nobody has paid back yet; shown as a badge on Me deben. */
+  owed: number;
   database: DatabaseStatus | null;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -75,6 +80,7 @@ export function Sidebar({
   onNewAccount,
   toReview,
   toClaim,
+  owed,
   database,
   theme,
   onToggleTheme,
@@ -150,7 +156,9 @@ export function Sidebar({
                   ? { count: toReview, label: 'por revisar' }
                   : item.id === 'rendiciones'
                     ? { count: toClaim, label: 'por rendir' }
-                    : undefined
+                    : item.id === 'deudas'
+                      ? { count: owed, label: owed === 1 ? 'deuda pendiente' : 'deudas pendientes' }
+                      : undefined
               }
               onClick={() => onNavigate(item.id)}
             />

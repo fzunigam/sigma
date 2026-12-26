@@ -234,6 +234,7 @@ export interface MovFilters {
 }
 
 export * from './typesClaims';
+export * from './typesDebts';
 export * from './typesReports';
 export * from './typesImports';
 export * from './typesAutomation';

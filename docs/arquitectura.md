@@ -92,6 +92,8 @@ Las tablas principales y un diccionario de configuración. El detalle está en
   movimientos que selló.
 - **claims** — rendiciones: los movimientos marcados «por rendir» que se cerraron juntos para pedir
   su devolución. Independientes de revisar y de conciliar.
+- **debts** — lo que otras personas le deben a quien usa Sigma. Un registro suelto, sin vínculo con
+  ninguna otra tabla.
 - **meta** — versión del esquema y cuentas por defecto.
 
 Los montos son enteros en pesos chilenos. No hay decimales porque el peso no los usa, y los
