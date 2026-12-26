@@ -147,9 +147,9 @@ def test_santander_tc_realistic_pdf_handles_tight_columns_stub_and_multipage():
     assert [(r.date, r.kind, r.amount, r.raw_description) for r in stmt.rows] == [
         ("2026-11-24", "expense", 12_500, "CAFE ALFA"),
         ("2026-11-26", "income", 200_000, "MONTO CANCELADO"),
-        ("2026-11-27", "expense", 24_000, "LIBRERIA BETA"),
+        ("2026-11-27", "expense", 24_100, "LIBRERIA BETA"),
         ("2026-12-01", "expense", 67_100, "SUPERMERCADO GAMMA"),
-        ("2026-12-05", "expense", 3_390, "LOCAL 1"),
+        ("2026-12-05", "expense", 3_290, "LOCAL 1"),
         ("2026-12-10", "expense", 60_000, "TIENDA DELTA"),
         ("2026-12-07", "expense", 15_000, "NUBE ALFA"),
         ("2026-12-11", "expense", 25_000, "SUSCRIPCION CLOUD"),

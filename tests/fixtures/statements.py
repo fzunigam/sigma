@@ -301,7 +301,7 @@ def build_santander_tc_realistic_pdf() -> bytes:
     page1.extend(
         tx_row(387.0, "", "26/11/26", "MONTO CANCELADO", "$ -200.000", amount_x=413.5)
     )
-    page1.extend(tx_row(374.0, "LAS CONDES", "27/11/26", "LIBRERIA BETA", "$24.000"))
+    page1.extend(tx_row(374.0, "LAS CONDES", "27/11/26", "LIBRERIA BETA", "$24.100"))
     # Bottom of page 1: detachable payment stub (must be ignored without stopping page 2).
     page1.extend([
         (38.0, 145.0, 8.0, "EMISOR"),
@@ -331,7 +331,7 @@ def build_santander_tc_realistic_pdf() -> bytes:
     ]
     # Continuation of card XXXX-1111 without repeating MOVIMIENTOS TARJETA header:
     page2.extend(tx_row(695.0, "SANTIAGO", "01/12/26", "SUPERMERCADO GAMMA", "$67.100"))
-    page2.extend(tx_row(682.0, "SANTIAGO", "05/12/26", "LOCAL 1", "$3.390"))
+    page2.extend(tx_row(682.0, "SANTIAGO", "05/12/26", "LOCAL 1", "$3.290"))
     page2.extend(
         tx_row(
             669.0,

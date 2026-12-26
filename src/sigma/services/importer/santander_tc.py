@@ -14,7 +14,7 @@ from sigma.services.importer.models import ParsedRow, ParsedStatement
 # Santander Chile PDFs (Altiuz Reports / iText, 7pt font) place the FECHA DE OPERACIÓN
 # column only 3.00 pt away from DESCRIPCIÓN. pdfplumber's default x_tolerance=3 treats
 # gaps <= 3.0 pt as part of the same word and glues the date to the description
-# (e.g. "24/11/26PUC"). Intra-word gaps are ~0 pt and normal spaces are >= 1.95 pt, so
+# (e.g. "03/11/25CAFE"). Intra-word gaps are ~0 pt and normal spaces are >= 1.95 pt, so
 # 1.5 pt cleanly separates adjacent columns without splitting words.
 _PDF_X_TOLERANCE = 1.5
 
@@ -26,7 +26,7 @@ _PDF_X_TOLERANCE = 1.5
 #   LAS CONDES 10/11/25 FARMACIA CRUZ VERDE CL 18.753,00 01/03 $ 6.251
 #   LAS CONDES 10/11/25 TIENDA ELECTRONICA $ 180.000 $ 180.000 01/03 $ 60.000
 #   12/11/25 MONTO CANCELADO $ -150.000
-# Do not require a trailing \b after the date so even glued text like "24/11/26PUC"
+# Do not require a trailing \b after the date so even glued text like "03/11/25CAFE"
 # still parses cleanly if extracted with a coarser x_tolerance.
 _DATE_IN_LINE_RE = re.compile(r"(?<!\d)(\d{2}/\d{2}/(?:\d{4}|\d{2}))(?![\d/])")
 _TRAILING_CLP_RE = re.compile(r"(?:(-)?\s*\$\s*(-?\s*[\d.]+(?:,\d+)?))\s*$")

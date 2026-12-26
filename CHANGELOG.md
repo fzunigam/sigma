@@ -5,19 +5,19 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
-## [2.3.0] - 2026-12-26
-
-### Added
-- **Me deben** (`⌘9`). Un lugar para anotar quién te debe plata, cuánto y por qué. Junta lo de cada
-  persona con su total, muestra cuánto te deben entre todos y, cuando te pagan, lo marcas con *Ya me
-  pagó*. Es solo un registro: no cambia saldos, movimientos ni reportes.
-
 ### Fixed
 - **Importación de estados de cuenta PDF de Tarjeta de Crédito Santander.** Ahora lee correctamente
   todas las páginas (incluidas las tarjetas Worldmember), separa bien la fecha de la descripción,
   omite el comprobante de pago al pie de la primera página sin perder la continuación en la página
   siguiente, limpia las columnas intermedias en compras en cuotas, lee productos contratados y avisa
   si la suma leída no coincide con el total informado por el banco.
+
+## [2.3.0] - 2026-12-26
+
+### Added
+- **Me deben** (`⌘9`). Un lugar para anotar quién te debe plata, cuánto y por qué. Junta lo de cada
+  persona con su total, muestra cuánto te deben entre todos y, cuando te pagan, lo marcas con *Ya me
+  pagó*. Es solo un registro: no cambia saldos, movimientos ni reportes.
 
 ## [2.2.0] - 2026-12-26
 
