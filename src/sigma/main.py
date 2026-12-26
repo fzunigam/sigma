@@ -130,6 +130,64 @@ def blend_titlebar(window) -> None:
     window.events.loaded += lambda: AppHelper.callAfter(add_drag_area)
 
 
+def _macos_visible_size() -> tuple[int, int] | None:
+    """Return the main display's usable size on macOS, excluding menu bar and Dock."""
+    try:
+        import AppKit
+
+        screen = AppKit.NSScreen.mainScreen()
+        if screen is None:
+            return None
+        frame = screen.visibleFrame()
+        return (
+            max(MIN_WINDOW_SIZE[0], int(frame.size.width)),
+            max(MIN_WINDOW_SIZE[1], int(frame.size.height)),
+        )
+    except Exception:
+        return None
+
+
+def default_window_kwargs(platform: str | None = None) -> dict[str, object]:
+    """Return size and maximization arguments for ``webview.create_window``."""
+    target = sys.platform if platform is None else platform
+    width, height = WINDOW_SIZE
+    if target == "darwin":
+        visible = _macos_visible_size()
+        if visible is not None:
+            width, height = visible
+    return {
+        "width": width,
+        "height": height,
+        "min_size": MIN_WINDOW_SIZE,
+        # Windows handles maximized=True natively (respects the taskbar and restores
+        # to WINDOW_SIZE). On macOS, pywebview's maximize() uses the full screen frame
+        # at origin (0, 0), so macOS fits the window to visibleFrame() instead.
+        "maximized": target == "win32",
+    }
+
+
+def fit_window_to_screen(window) -> None:
+    """Size the macOS window to the screen's usable area without entering fullscreen."""
+    if sys.platform != "darwin":
+        return
+    try:
+        import AppKit
+        from PyObjCTools import AppHelper
+    except ImportError:
+        return
+
+    def fit() -> None:
+        native_window = getattr(window, "native", None)
+        if native_window is None:
+            return
+        screen = native_window.screen() or AppKit.NSScreen.mainScreen()
+        if screen is not None:
+            native_window.setFrame_display_(screen.visibleFrame(), True)
+
+    # AppKit objects may only be touched from the main thread.
+    window.events.before_show += lambda: AppHelper.callAfter(fit)
+
+
 def main() -> int:
     _ensure_stdio()
     try:
@@ -154,12 +212,11 @@ def main() -> int:
         WINDOW_TITLE,
         f"http://{HOST}:{port}",
         js_api=bridge,
-        width=WINDOW_SIZE[0],
-        height=WINDOW_SIZE[1],
-        min_size=MIN_WINDOW_SIZE,
+        **default_window_kwargs(),
     )
     bridge.attach(window)
     blend_titlebar(window)
+    fit_window_to_screen(window)
     native.setup(window)
 
     try:

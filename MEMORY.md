@@ -64,6 +64,10 @@ entradas, reorganizar (agrupar, archivar lo viejo).
   Ojo: pywebview pone el WKWebView como content view recién al terminar la primera carga
   (evento `loaded`), así que lo que se agregue antes queda tapado.
 
+- 2026-12-26 — **`pywebview` en macOS (`cocoa.py`): `maximized=True` usa `screen.frame()` en el
+  origen `(0, 0)`**, no `visibleFrame()`. Para abrir ocupando la pantalla útil respetando barra de
+  menú, Dock y monitores secundarios, usar `maximized=True` solo en Windows y en macOS ajustar el
+  `NSWindow` a `screen.visibleFrame()` en `before_show`.
 - 2026-12-26 — **Lo que lanza procesos en Windows se prueba en Windows de verdad, no con `Popen`
   simulado.** La actualización pasaba los tests y nunca funcionó: `DETACHED_PROCESS` hace que
   `powershell.exe` salga con código 0 sin correr el script. Sin un Windows a mano, sirve una rama
