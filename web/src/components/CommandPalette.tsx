@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   Folder,
+  HandCoins,
   LayoutGrid,
   Moon,
   Keyboard,
@@ -133,6 +134,9 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
             </Command.Item>
             <Command.Item className={item} value="Rendiciones" keywords={['rendir', 'devolución', 'reembolso', 'por rendir']} onSelect={run(() => actions.go('rendiciones'))}>
               <ReceiptText size={14} /> Rendiciones
+            </Command.Item>
+            <Command.Item className={item} value="Me deben" keywords={['deudas', 'préstamos', 'prestar', 'cobrar', 'personas']} onSelect={run(() => actions.go('deudas'))}>
+              <HandCoins size={14} /> Me deben
             </Command.Item>
             <Command.Item className={item} value="Conciliar cuenta" keywords={['cuadrar', 'saldo', 'banco', 'cierre']} onSelect={run(() => actions.go('cuentas'))}>
               <Scale size={14} /> Conciliar una cuenta

@@ -5,7 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from sigma.db import accounts, claims, movements, preferences, reconciliations, schema, transfers
+from sigma.db import (
+    accounts,
+    claims,
+    debts,
+    movements,
+    preferences,
+    reconciliations,
+    schema,
+    transfers,
+)
 from sigma.db.connection import transaction
 from sigma.db.schema import (
     SCHEMA_VERSION,
@@ -474,7 +483,7 @@ def seed_v4_rows(path: Path) -> None:
 def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
     from sigma.db import categories
 
-    assert schema.schema_version(db) == SCHEMA_VERSION == 10
+    assert schema.schema_version(db) == SCHEMA_VERSION == 11
     names = [c["name"] for c in categories.list_categories(db)]
     assert "Supermercado" in names and "Sueldo" in names
 
@@ -893,3 +902,37 @@ def test_upgrading_a_v8_file_adds_claims_and_marks_nothing(tmp_path: Path):
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         conn.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
     assert schema.upgrade_database(path) == SCHEMA_VERSION  # running it twice is harmless
+
+
+# --- Version 11: debts ---------------------------------------------------------
+
+
+def test_upgrading_a_v10_file_adds_debts_and_changes_no_other_row(tmp_path: Path):
+    path = tmp_path / "v10.db"
+    create_database(path)
+    accounts.create_account(path, "wallet", "Efectivo", "debit", balance=50_000)
+    accounts.create_account(path, "bank", "Banco", "debit")
+    movements.create_movement(path, "expense", 1_000, "Café", "wallet", to_claim=True)
+    claims.create_claim(path, "Viaje")
+    transfers.create_transfer(path, "wallet", "bank", 20_000)
+
+    def rows() -> dict[str, list[tuple]]:
+        with transaction(path) as conn:
+            return {
+                table: [tuple(row) for row in conn.execute(f"SELECT * FROM {table}")]
+                for table in sorted(schema._table_names(conn) - {"meta", "debts"})
+            }
+
+    with transaction(path) as conn:
+        conn.execute("DROP TABLE debts")
+        conn.execute("UPDATE meta SET value = '10' WHERE key = 'schema_version'")
+    before = rows()
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+    assert rows() == before
+    debt = debts.create_debt(path, "Uno", 5_000)
+    with transaction(path) as conn:
+        conn.execute("UPDATE meta SET value = '10' WHERE key = 'schema_version'")
+    assert schema.upgrade_database(path) == SCHEMA_VERSION  # running it twice is harmless
+    assert debts.list_debts(path) == [debt]

@@ -8,6 +8,8 @@ import type {
   CategoryKind,
   Claim,
   CsvMapping,
+  Debt,
+  DebtInput,
   DatabaseStatus,
   ImportBatch,
   ImportPreview,
@@ -166,6 +168,13 @@ export const api = {
   /** The PDF download address, for when there is no native save dialog (`npm run dev`). */
   claimPdfUrl: (id: string) => `/api/claims/${id}/pdf`,
   undoClaim: (id: string) => remove(`/api/claims/${id}`),
+
+  // Debts
+  debts: () => request<Debt[]>('/api/debts'),
+  createDebt: (payload: DebtInput) => post<Debt>('/api/debts', payload),
+  updateDebt: (id: string, payload: DebtInput) => patch<Debt>(`/api/debts/${id}`, payload),
+  setDebtPaid: (id: string, paid: boolean) => put<Debt>(`/api/debts/${id}/paid`, { paid }),
+  deleteDebt: (id: string) => remove(`/api/debts/${id}`),
 
   // Reports
   reportOverview: (range: ReportRange, account_id?: string) =>

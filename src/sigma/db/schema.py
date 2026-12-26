@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -132,6 +132,17 @@ CREATE TABLE recurring_marks (
     status     TEXT NOT NULL CHECK (status IN ('confirmed', 'dismissed')),
     label      TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE debts (
+    id         TEXT PRIMARY KEY,
+    person     TEXT NOT NULL,
+    amount     INTEGER NOT NULL CHECK (amount > 0),
+    note       TEXT NOT NULL DEFAULT '',
+    date       TEXT NOT NULL,
+    paid_at    TEXT,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
 );
 
 CREATE TABLE meta (
@@ -453,6 +464,26 @@ def _upgrade_to_10(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM reconciliations WHERE account_id IS NULL")
 
 
+def _upgrade_to_11(conn: sqlite3.Connection) -> None:
+    """Debts: what other people owe. A table of its own, linked to nothing."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS debts (
+            id         TEXT PRIMARY KEY,
+            person     TEXT NOT NULL,
+            amount     INTEGER NOT NULL CHECK (amount > 0),
+            note       TEXT NOT NULL DEFAULT '',
+            date       TEXT NOT NULL,
+            paid_at    TEXT,
+            created_at TEXT NOT NULL,
+            deleted_at TEXT
+        )
+        """
+    )
+
+
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
 Step = str | Callable[[sqlite3.Connection], None]
@@ -506,6 +537,8 @@ UPGRADES: dict[int, tuple[Step, ...]] = {
     9: (_upgrade_to_9,),
     # Global 1.x reconciliations become claims.
     10: (_upgrade_to_10,),
+    # What other people owe, as a plain register.
+    11: (_upgrade_to_11,),
 }
 
 

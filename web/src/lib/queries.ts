@@ -27,6 +27,8 @@ export const keys = {
   suggestions: ['suggestions'] as const,
   recurring: ['recurring'] as const,
   claims: ['claims'] as const,
+  /** On its own: no movement changes a debt, and no debt changes anything else. */
+  debts: ['debts'] as const,
 };
 
 /** Money moved: the numbers, the lists, the reports and the closes may all be stale. */
@@ -178,6 +180,10 @@ export function useClaimMovements(id: string) {
     queryKey: [...keys.claims, 'movements', id],
     queryFn: () => api.claimMovements(id),
   });
+}
+
+export function useDebts(enabled = true) {
+  return useQuery({ queryKey: keys.debts, queryFn: () => api.debts(), enabled });
 }
 
 // --- Automation across accounts -----------------------------------------------------

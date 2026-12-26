@@ -119,6 +119,10 @@ reconciliations(
     account_id → accounts NULL, statement_balance INT NULL,
     calculated_balance INT NULL, difference INT NULL, notes DEFAULT '')
 
+debts(
+    id TEXT PK, person, amount INT CHECK (amount > 0), note DEFAULT '',
+    date, paid_at NULL, created_at, deleted_at)
+
 meta(key TEXT PK, value TEXT)
 ```
 
@@ -172,6 +176,12 @@ una rendición la marca con `deleted_at` y revierte ese paso. Nada de esto toca 
 `review_status` ni `reconciliation_id`. Las que vienen de antes de 1.0 tienen `movement_count = 0`:
 solo guardaron el total, y por eso no se pueden deshacer. Ver [0012](decisiones/0012-rendiciones.md).
 
+### Me deben
+
+`debts` es un recordatorio de lo que otras personas deben. No tiene vínculo con ninguna otra tabla ni
+aparece en `/api/summary`, y nada la lee fuera de su pantalla y de la insignia de la barra lateral.
+`paid_at` vacío es pendiente; con fecha, pagada ese día. Ver [0013](decisiones/0013-me-deben.md).
+
 ### Fechas
 
 `date` es el día del movimiento, en formato `YYYY-MM-DD`; es lo que ordena y filtra la interfaz.
@@ -203,8 +213,9 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 8 | Sigma 2.0 Fase 4: `transfers.secondary_import_hash` (índice único parcial) y `transfers.linked`; tabla `recurring_marks`. Idempotente |
 | 9 | Rendiciones: tabla `claims`; `movements.to_claim` y `claim_id`. No marca ningún movimiento existente. Idempotente |
 | 10 | Las conciliaciones globales de 1.x (`account_id` vacío) se mueven a `claims` con su mismo `id`; sus movimientos cambian `reconciliation_id` por `claim_id`. Idempotente |
+| 11 | Me deben: tabla `debts`, vacía. No toca ninguna fila existente. Idempotente |
 
-Los pasos 5 a 10 son idempotentes: revisan qué existe antes de crearlo o moverlo.
+Los pasos 5 a 11 son idempotentes: revisan qué existe antes de crearlo o moverlo.
 
 ### Traspasos vinculados
 
