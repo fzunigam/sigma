@@ -5,6 +5,8 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-26
+
 ### Fixed
 - **La actualización desde la aplicación en Windows.** Sigma se cerraba y no se instalaba ni se volvía a
   abrir. Las versiones anteriores traen la falla, así que en Windows hay que descargar `Sigma-Setup.exe`
