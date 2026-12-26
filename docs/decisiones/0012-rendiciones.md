@@ -21,7 +21,8 @@ Son tres preguntas distintas:
 
 ## Decisión
 
-- Una marca propia, **Por rendir** (`movements.to_claim`), que se pone a mano y nace apagada. No
+- Una marca propia, **Por rendir** (`movements.to_claim`), que se pone a mano (también en la lista
+  previa de una importación) y nace apagada. No
   cambia saldos, ni el estado de revisión, ni los reportes.
 - **Rendir** cierra todo lo marcado en una rendición (`claims`) con su total, y cada movimiento
   recuerda en cuál quedó (`movements.claim_id`). Un movimiento está a lo más en una.

@@ -140,6 +140,14 @@ hacia ella. Un solo selector, sobre la lista, dice desde qué cuenta salieron to
 del último pago a esa tarjeta o, si no hay, la del mismo banco o la única cuenta de saldo. Si no se
 puede saber, queda vacío y los pagos se omiten hasta elegir una.
 
+### Importar: la lista antes de confirmar
+
+Cada fila muestra el **nombre en cartola** y, al lado, un **nombre personalizado** opcional: viene con el
+que define la regla que calzó o vacío, y `↵` / `⇧↵` pasan al siguiente o al anterior. Vacío significa que
+se usa el de la cartola. La casilla **Rendir** marca el movimiento «por rendir»; el resumen de la lista
+dice cuántos van y cuánto suman (gastos menos ingresos). Ambos aparecen solo en lo que se va a importar,
+y *Rendir* no aparece en los traspasos. Cambiar la cuenta destino conserva nombres y marcas.
+
 ## Resumen
 
 Cuatro tarjetas: **Patrimonio neto**, **Disponible en cuentas**, **Deuda en tarjetas** (con barra

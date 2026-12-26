@@ -309,6 +309,9 @@ def preview_import(
                 "amount": row.amount,
                 "raw_description": row.raw_description,
                 "description": description,
+                "custom_description": matched_rule["set_description"] or None
+                if matched_rule
+                else None,
                 "balance": row.balance,
                 "reference": row.reference,
                 "source_amount": row.source_amount,
@@ -457,6 +460,7 @@ def commit_import(
             review_status = "confirmed" if auto_confirm else "to_review"
             pending_flag = 0 if auto_confirm else 1
             transfer_acc_id = row.get("transfer_account_id") or None
+            to_claim = bool(row.get("to_claim", False))
 
             if transfer_acc_id and transfer_acc_id != account_id:
                 target = conn.execute(
@@ -472,6 +476,11 @@ def commit_import(
                         from_kind, to_kind = target["kind"], account["kind"]
 
                     if from_kind != "credit":
+                        if to_claim:
+                            raise ValidationError(
+                                f"'{desc}' es un traspaso entre tus cuentas y no se puede rendir. "
+                                "Quítale la marca de rendir y vuelve a importar."
+                            )
                         transfer_id = new_id()
                         conn.execute(
                             "INSERT INTO transfers"
@@ -503,8 +512,9 @@ def commit_import(
             conn.execute(
                 "INSERT INTO movements"
                 " (id, kind, amount, description, raw_description, account_id, date, pending,"
-                "  review_status, category_id, notes, created_at, import_batch_id, import_hash)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)",
+                "  review_status, category_id, notes, created_at, import_batch_id, import_hash,"
+                "  to_claim)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)",
                 (
                     movement_id,
                     kind,
@@ -519,6 +529,7 @@ def commit_import(
                     stamp,
                     batch_id,
                     imp_hash,
+                    int(to_claim),
                 ),
             )
             apply_balance_change(conn, account_id, balance_delta(kind, account["kind"], amount))

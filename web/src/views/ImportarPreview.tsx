@@ -5,15 +5,15 @@ import { Card } from '../components/Card';
 import { Field, Select } from '../components/Field';
 import { Money } from '../components/Money';
 import { shortDate } from '../lib/format';
-import { actionOf, transferAccountOf } from '../lib/importRows';
+import { resolveRow } from '../lib/importRows';
 import { ImportarCsvMapping } from './ImportarCsvMapping';
-import { ImportarFila } from './ImportarFila';
+import { ImportarEncabezado, ImportarFila } from './ImportarFila';
 import type {
   Account,
   CsvMapping,
   ImportPreview,
   ImportPreviewRow,
-  ImportRowAction,
+  ImportRowEdit,
   ImportRowStatus,
 } from '../lib/types';
 
@@ -25,8 +25,8 @@ interface Props {
   /** Account the card payments in the statement came from; empty while unknown. */
   payerId: string;
   onPayerChange: (id: string) => void;
-  actions: Record<number, ImportRowAction>;
-  onActionChange: (index: number, action: ImportRowAction) => void;
+  edits: Record<number, ImportRowEdit>;
+  onEdit: (index: number, edit: ImportRowEdit) => void;
   onApplyCsvMapping: (mapping: CsvMapping) => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -40,8 +40,8 @@ export function ImportarPreview({
   onAccountChange,
   payerId,
   onPayerChange,
-  actions,
-  onActionChange,
+  edits,
+  onEdit,
   onApplyCsvMapping,
   onConfirm,
   onCancel,
@@ -51,15 +51,18 @@ export function ImportarPreview({
   const visibleRows =
     filter === 'all' ? preview.rows : preview.rows.filter((r) => r.status === filter);
 
-  const resolve = (row: ImportPreviewRow) => {
-    const transferId = transferAccountOf(row, preview, payerId);
-    return { transferId, action: actionOf(row, actions[row.index], transferId) };
-  };
-  const resolved = preview.rows.map((row) => resolve(row).action);
-  const toImportCount = resolved.filter((action) => action === 'import').length;
+  const resolve = (row: ImportPreviewRow) => resolveRow(row, edits[row.index], preview, payerId);
+  const resolved = preview.rows.map(resolve);
+  const toImportCount = resolved.filter((row) => row.action === 'import').length;
   const toLinkCount = resolved.filter(
-    (action) => action === 'link_manual' || action === 'link_transfer',
+    (row) => row.action === 'link_manual' || row.action === 'link_transfer',
   ).length;
+  const toClaim = preview.rows.filter((_, i) => resolved[i]?.toClaim);
+  // Same sum as Rendiciones: income is money already advanced.
+  const claimTotal = toClaim.reduce(
+    (total, row) => total + (row.kind === 'expense' ? row.amount : -row.amount),
+    0,
+  );
   const payments = preview.counts.card_payment;
   const toCard = accounts.find((acc) => acc.id === accountId)?.kind === 'credit';
   const toSkipCount = preview.rows.length - toImportCount - toLinkCount;
@@ -195,22 +198,35 @@ export function ImportarPreview({
             </div>
             <p className="text-label text-text-subtle tnum">
               {toImportCount} a importar · {toSkipCount} omitidos
+              {toClaim.length > 0 && (
+                <>
+                  {' · '}
+                  <span className="text-text">
+                    {toClaim.length} por rendir (<Money amount={claimTotal} />)
+                  </span>
+                </>
+              )}
             </p>
           </div>
 
-          <div className="divide-y divide-line max-h-[52vh] overflow-y-auto">
-            {visibleRows.map((row) => {
-              const { transferId, action } = resolve(row);
-              return (
-                <ImportarFila
-                  key={row.index}
-                  row={row}
-                  action={action}
-                  transferName={accounts.find((acc) => acc.id === transferId)?.name ?? null}
-                  onAction={(next) => onActionChange(row.index, next)}
-                />
-              );
-            })}
+          <div className="@container max-h-[52vh] overflow-y-auto">
+            <ImportarEncabezado />
+            <div className="divide-y divide-line">
+              {visibleRows.map((row) => {
+                const state = resolve(row);
+                return (
+                  <ImportarFila
+                    key={row.index}
+                    row={row}
+                    state={state}
+                    transferName={
+                      accounts.find((acc) => acc.id === state.transferAccountId)?.name ?? null
+                    }
+                    onEdit={(edit) => onEdit(row.index, edit)}
+                  />
+                );
+              })}
+            </div>
           </div>
         </Card>
       )}

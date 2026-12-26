@@ -8,9 +8,9 @@ import { Money } from '../components/Money';
 import { ImportarPreview } from './ImportarPreview';
 import { api, ApiError } from '../lib/api';
 import { shortDate } from '../lib/format';
-import { actionOf, transferAccountOf } from '../lib/importRows';
+import { commitRows } from '../lib/importRows';
 import { invalidateImports, useImports } from '../lib/queries';
-import type { Account, CsvMapping, ImportPreview, ImportRowAction } from '../lib/types';
+import type { Account, CsvMapping, ImportPreview, ImportRowEdit } from '../lib/types';
 import type { Notify } from './CuentaModales';
 
 interface Props {
@@ -41,12 +41,13 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
   const [accountId, setAccountId] = useState('');
   const [payerId, setPayerId] = useState('');
   const [csvMapping, setCsvMapping] = useState<CsvMapping | null>(null);
-  const [actions, setActions] = useState<Record<number, ImportRowAction>>({});
+  const [edits, setEdits] = useState<Record<number, ImportRowEdit>>({});
   const [undoingId, setUndoingId] = useState<string | null>(null);
 
   async function runPreview(
     selectedFile: File,
     opts?: { account_id?: string; csv_mapping?: CsvMapping },
+    keepEdits = false,
   ) {
     setError('');
     setLoading(true);
@@ -57,7 +58,15 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
       setAccountId(opts?.account_id ?? result.suggested_account_id ?? accounts[0]?.id ?? '');
       setPayerId(result.payment_account_id ?? '');
       setCsvMapping(opts?.csv_mapping ?? result.suggested_mapping ?? null);
-      setActions({});
+      // Same file, same rows: names and claim marks survive a change of account. What to do
+      // with each row does not, since duplicates and transfers depend on the account.
+      setEdits((prev) =>
+        keepEdits
+          ? Object.fromEntries(
+              Object.entries(prev).map(([index, edit]) => [index, { ...edit, action: undefined }]),
+            )
+          : {},
+      );
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'No se pudo leer el archivo.');
     } finally {
@@ -75,10 +84,11 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
   async function onAccountChange(nextAccount: string) {
     setAccountId(nextAccount);
     if (file && nextAccount) {
-      await runPreview(file, {
-        account_id: nextAccount,
-        ...(csvMapping ? { csv_mapping: csvMapping } : {}),
-      });
+      await runPreview(
+        file,
+        { account_id: nextAccount, ...(csvMapping ? { csv_mapping: csvMapping } : {}) },
+        true,
+      );
     }
   }
 
@@ -97,6 +107,8 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
     setCommitting(true);
     setError('');
     try {
+      const rows = commitRows(preview, edits, payerId);
+      const claimed = rows.filter((row) => row.to_claim).length;
       const batch = await api.commitImport({
         account_id: accountId,
         source: preview.source,
@@ -105,32 +117,17 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
         statement_balance: preview.statement_balance,
         remember_institution: true,
         csv_mapping: preview.source === 'csv' ? csvMapping : null,
-        rows: preview.rows.map((r) => {
-          const transferAccountId = transferAccountOf(r, preview, payerId);
-          return {
-            date: r.date,
-            kind: r.kind,
-            amount: r.amount,
-            raw_description: r.raw_description,
-            description: r.description,
-            action: actionOf(r, actions[r.index], transferAccountId),
-            category_id: r.category_id,
-            transfer_account_id: transferAccountId,
-            auto_confirm: r.auto_confirm,
-            manual_movement_id: r.manual_match?.id ?? null,
-            counterpart_type: r.transfer_match?.type ?? null,
-            counterpart_id: r.transfer_match?.id ?? null,
-          };
-        }),
+        rows,
       });
       invalidateImports(client);
       setPreview(null);
       setFile(null);
-      setActions({});
+      setEdits({});
       const linked = batch.linked_count ?? 0;
       notify.success(
         `Importación lista: ${batch.imported_count} movimientos agregados` +
           (linked > 0 ? `, ${linked} vinculados` : '') +
+          (claimed > 0 ? `, ${claimed} por rendir` : '') +
           (batch.skipped_count > 0 ? `, ${batch.skipped_count} omitidos.` : '.'),
       );
       if (batch.imported_count + linked > 0) onGoToMovements();
@@ -219,14 +216,16 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
             onAccountChange={(id) => void onAccountChange(id)}
             payerId={payerId}
             onPayerChange={setPayerId}
-            actions={actions}
-            onActionChange={(index, action) => setActions((prev) => ({ ...prev, [index]: action }))}
+            edits={edits}
+            onEdit={(index, edit) =>
+              setEdits((prev) => ({ ...prev, [index]: { ...prev[index], ...edit } }))
+            }
             onApplyCsvMapping={(mapping) => void onApplyCsvMapping(mapping)}
             onConfirm={() => void onConfirm()}
             onCancel={() => {
               setPreview(null);
               setFile(null);
-              setActions({});
+              setEdits({});
               setError('');
             }}
             committing={committing}

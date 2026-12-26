@@ -443,6 +443,23 @@ def transfers_of(db: Path) -> list[str]:
     return [row["id"] for row in rows]
 
 
+def test_preview_offers_the_rule_name_apart_from_the_statement_name(card_db: Path):
+    rules.create_rule(
+        card_db, name="Super", match_value="SUPERMERCADO ALFA", set_description="Supermercado"
+    )
+    category = categories.create_category(card_db, "Bencina demo")
+    rules.create_rule(card_db, name="Copec", match_value="COPEC", set_category_id=category["id"])
+    rows = import_service.preview_import(
+        card_db, build_santander_cta_cte_xlsx(), "c.xlsx", account_id="cta"
+    )["rows"]
+    by_name = {row["raw_description"]: row for row in rows}
+    assert by_name["COMPRA SUPERMERCADO ALFA"]["custom_description"] == "Supermercado"
+    # A rule that does not rename, or no rule at all, leaves the field for the person.
+    renamed = [row for row in rows if row["custom_description"] is not None]
+    assert len(renamed) == 1
+    assert any(row["rule_name"] == "Copec" for row in rows)
+
+
 def test_identical_same_day_purchases_get_distinct_hashes(db: Path):
     accounts.create_account(db, "cta", "Cuenta", "debit", balance=100_000)
     xlsx = build_santander_cta_cte_xlsx(
@@ -508,3 +525,43 @@ def test_imports_http_endpoints(tmp_path: Path, monkeypatch):
     assert undo_res.status_code == 200
     assert undo_res.json()["removed_movements"] == 5
     assert client.get("/api/imports").json() == []
+
+
+def test_import_with_custom_name_and_claim_mark_over_http(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("SIGMA_SETTINGS_DIR", str(tmp_path / "config"))
+    client = TestClient(app)
+    client.post("/api/database/create", json={"path": str(tmp_path / "finanzas.db")})
+    for account in ("cta", "otra"):
+        client.post(
+            "/api/accounts",
+            json={"id": account, "name": account, "kind": "debit", "balance": 100_000},
+        )
+
+    def row(raw: str, amount: int, **extra) -> dict:
+        base = {"date": "2026-11-02", "kind": "expense", "amount": amount}
+        return base | {"raw_description": raw, "description": raw} | extra
+
+    def commit(*rows: dict):
+        payload = {"account_id": "cta", "source": "csv", "rows": list(rows)}
+        return client.post("/api/imports/commit", json=payload)
+
+    named = row("COMPRA 001 ALFA", 5_000, description="Almuerzo", to_claim=True)
+    plain = row("COMPRA 002 BETA", 3_000)
+    batch = commit(named, plain)
+    assert batch.status_code == 201
+    items = client.get("/api/movements", params={"to_claim": True}).json()
+    assert [(i["description"], i["raw_description"]) for i in items] == [
+        ("Almuerzo", "COMPRA 001 ALFA")
+    ]
+    # The name is not part of the row's identity: the same line is still a duplicate.
+    assert commit(plain, named | {"description": "Otro nombre"}).json()["imported_count"] == 0
+
+    # A transfer cannot be claimed, and the whole import is rejected, not half done.
+    bad = commit(
+        row("COMPRA 003 GAMMA", 1_000),
+        row("TRASPASO", 2_000, transfer_account_id="otra", to_claim=True),
+    )
+    assert bad.status_code == 400
+    assert "no se puede rendir" in bad.json()["detail"]
+    balances = {a["id"]: a["balance"] for a in client.get("/api/accounts").json()}
+    assert balances == {"cta": 92_000, "otra": 100_000}

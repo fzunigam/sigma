@@ -75,6 +75,13 @@ export type ImportRowStatus =
 
 export type ImportRowAction = 'import' | 'skip' | 'link_manual' | 'link_transfer';
 
+/** What the person changed in a row of the preview; anything absent keeps the proposal. */
+export interface ImportRowEdit {
+  action?: ImportRowAction;
+  name?: string;
+  toClaim?: boolean;
+}
+
 /** The other half of a transfer, found among what is already in Sigma. */
 export interface TransferMatch {
   /** A loose movement to fold in, or a transfer that only lacks this row's hash. */
@@ -103,6 +110,8 @@ export interface ImportPreviewRow {
   amount: number;
   raw_description: string;
   description: string;
+  /** Name given by the rule that matched; null when the bank's own text stays. */
+  custom_description: string | null;
   balance: number | null;
   reference: string;
   source_amount: string;
