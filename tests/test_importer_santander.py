@@ -11,7 +11,12 @@ from sigma.db import imports as imports_db
 from sigma.db.errors import ValidationError
 from sigma.services.importer import parse_statement
 from sigma.services.importer import service as import_service
-from tests.fixtures.statements import build_santander_cta_cte_xlsx, build_santander_tc_pdf
+from sigma.services.importer.santander_tc import parse_santander_tc_text
+from tests.fixtures.statements import (
+    build_santander_cta_cte_xlsx,
+    build_santander_tc_pdf,
+    build_santander_tc_realistic_pdf,
+)
 
 
 def test_santander_cta_cte_parses_rows_metadata_and_year_rollover():
@@ -107,6 +112,97 @@ def test_santander_tc_pdf_parses_multiple_cards_payments_foreign_and_fees():
     assert stmt.rows[5].kind == "expense"
     assert stmt.rows[5].amount == 3_200
     assert "COMISION ADMINISTRACION MENSUAL" in stmt.rows[5].raw_description
+
+
+def test_santander_tc_realistic_pdf_handles_tight_columns_stub_and_multipage():
+    import io
+
+    import pdfplumber
+
+    pdf_bytes = build_santander_tc_realistic_pdf()
+
+    # Verify the fixture truly reproduces the real-world 3.00 pt column gap bug
+    # where pdfplumber's default x_tolerance=3 glues the date onto the description.
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        default_text = pdf.pages[0].extract_text() or ""
+    assert "24/11/26CAFE ALFA" in default_text
+
+    stmt = parse_statement(pdf_bytes, "estado-de-cuenta-worldmember.pdf")
+
+    assert stmt.source == "santander_tc"
+    assert stmt.statement_end_date == "2026-12-22"
+    assert stmt.period_start == "2026-11-24"
+    assert stmt.period_end == "2026-12-22"
+    assert stmt.credit_limit == 1_000_000
+    assert stmt.statement_balance == 320_000
+    assert stmt.warnings == []
+
+    # 3 rows page 1 (incl. payment) + 3 rows page 2 continuation + 2 card 2
+    # + 1 section 2 product + 1 section 3 charge = 10 rows.
+    # Page 1 payment stub ("08/01/2027 $ 320.000 ... Banco $ 320.000") and
+    # section 4 installment info MUST NOT appear.
+    assert len(stmt.rows) == 10
+    assert all("Banco" not in r.raw_description for r in stmt.rows)
+
+    assert [(r.date, r.kind, r.amount, r.raw_description) for r in stmt.rows] == [
+        ("2026-11-24", "expense", 12_500, "CAFE ALFA"),
+        ("2026-11-26", "income", 200_000, "MONTO CANCELADO"),
+        ("2026-11-27", "expense", 24_100, "LIBRERIA BETA"),
+        ("2026-12-01", "expense", 67_100, "SUPERMERCADO GAMMA"),
+        ("2026-12-05", "expense", 3_290, "LOCAL 1"),
+        ("2026-12-10", "expense", 60_000, "TIENDA DELTA"),
+        ("2026-12-07", "expense", 15_000, "NUBE ALFA"),
+        ("2026-12-11", "expense", 25_000, "SUSCRIPCION CLOUD"),
+        ("2026-12-22", "expense", 4_990, "SEGURO PROTECCION TARJETA"),
+        ("2026-12-22", "expense", 3_200, "COMISION ADMINISTRACION MENSUAL"),
+    ]
+    assert stmt.rows[1].is_card_payment is True
+    assert stmt.rows[6].source_amount == "CL 15.000,00"
+    assert stmt.rows[7].source_amount == "US 25,00"
+
+
+def test_santander_tc_text_parses_glued_dates_and_warns_on_total_mismatch():
+    text = "\n".join([
+        "FECHA ESTADO DE CUENTA 22/12/2026",
+        "1. TOTAL OPERACIONES $ 50.000",
+        "MOVIMIENTOS TARJETA XXXX-1111 $ 50.000",
+        "SANTIAGO 24/11/26CAFE ALFA $12.500",
+        "26/11/26MONTO CANCELADO $ -100.000",
+        "EMISOR CLIENTE",
+        "COMPROBANTE DE PAGO",
+        "08/01/2027 $ 320.000 08/01/2027 Banco $ 320.000",
+    ])
+    stmt = parse_santander_tc_text(text, "glued.pdf")
+
+    assert len(stmt.rows) == 2
+    assert stmt.rows[0].raw_description == "CAFE ALFA"
+    assert stmt.rows[0].amount == 12_500
+    assert stmt.rows[1].is_card_payment is True
+    assert stmt.rows[1].amount == 100_000
+    # Declared total ($ 50.000) != parsed non-payment total ($ 12.500) -> explicit warning
+    assert len(stmt.warnings) == 1
+    assert "$ 12.500" in stmt.warnings[0]
+    assert "$ 50.000" in stmt.warnings[0]
+
+
+def test_santander_tc_zero_activity_statement_does_not_hallucinate_payment_stub():
+    text = "\n".join([
+        "FECHA ESTADO DE CUENTA 22/12/2026",
+        "1. TOTAL OPERACIONES $ 0",
+        "MOVIMIENTOS TARJETA XXXX-1111 $ 0",
+        "EMISOR CLIENTE",
+        "COMPROBANTE DE PAGO",
+        "08/01/2027 $ 0 08/01/2027 Banco $ 10.000",
+    ])
+    stmt = parse_santander_tc_text(text, "vacio.pdf")
+    assert stmt.rows == []
+    assert any("No se encontraron movimientos" in w for w in stmt.warnings)
+
+
+def test_suggest_account_matches_worldmember_card_name(db: Path):
+    accounts.create_account(db, "otra", "Visa Banco", "credit", credit_limit=500_000)
+    accounts.create_account(db, "wm", "Worldmember", "credit", credit_limit=1_000_000)
+    assert import_service.suggest_account(db, "santander_tc") == "wm"
 
 
 def test_unsupported_extension_raises_spanish_error():

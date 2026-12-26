@@ -58,7 +58,8 @@ def suggest_account(db_path: Path, source: str) -> str | None:
     if source == "santander_tc":
         credits = [a for a in all_accounts if a["kind"] == "credit"]
         for acc in credits:
-            if "santander" in fold_ascii(acc["name"]):
+            folded = fold_ascii(acc["name"])
+            if "santander" in folded or "worldmember" in folded:
                 return acc["id"]
         if len(credits) == 1:
             return credits[0]["id"]

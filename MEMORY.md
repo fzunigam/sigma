@@ -26,6 +26,10 @@ entradas, reorganizar (agrupar, archivar lo viejo).
 
 ## Patterns
 <!-- Patrones técnicos y de trabajo que se repiten -->
+- 2026-12-26 — **Fixtures de cartolas PDF deben replicar geometría real de columnas, no solo texto
+  plano.** `pdfplumber.extract_text()` usa `x_tolerance=3` por defecto y pega columnas separadas por
+  `<= 3 pt` (como fecha y descripción en cartolas Santander generadas por Altiuz/iText). Un fixture
+  con líneas de texto plano pasó todos los tests mientras fallaba con PDFs reales.
 - 2026-12-26 — **Dependencia nueva de Python: abrir la app empaquetada antes del commit.** Los tests y
   CI no la ejecutan. `fpdf2` pasaba todo y `dist/Sigma.app` no arrancaba, porque importa `unittest`
   y `Sigma.spec` lo excluía.

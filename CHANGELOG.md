@@ -5,6 +5,13 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+### Fixed
+- **Importación de estados de cuenta PDF de Tarjeta de Crédito Santander.** Ahora lee correctamente
+  todas las páginas (incluidas las tarjetas Worldmember), separa bien la fecha de la descripción,
+  omite el comprobante de pago al pie de la primera página sin perder la continuación en la página
+  siguiente, limpia las columnas intermedias en compras en cuotas, lee productos contratados y avisa
+  si la suma leída no coincide con el total informado por el banco.
+
 ## [2.3.0] - 2026-12-26
 
 ### Added
