@@ -26,6 +26,9 @@ entradas, reorganizar (agrupar, archivar lo viejo).
 
 ## Patterns
 <!-- Patrones técnicos y de trabajo que se repiten -->
+- 2026-12-26 — **Puede haber otra conversación trabajando en esta misma carpeta.** Si al empezar hay
+  cambios sin commitear recién editados, revisar los hilos activos y trabajar en un `git worktree`
+  propio, con `PYTHONPATH=<worktree>/src` (la instalación editable apunta a la carpeta principal).
 - 2026-12-26 — **Fixtures de cartolas PDF deben replicar geometría real de columnas, no solo texto
   plano.** `pdfplumber.extract_text()` usa `x_tolerance=3` por defecto y pega columnas separadas por
   `<= 3 pt` (como fecha y descripción en cartolas Santander generadas por Altiuz/iText). Un fixture
@@ -63,6 +66,8 @@ entradas, reorganizar (agrupar, archivar lo viejo).
 
 ## Decisions
 <!-- Decisiones tomadas + el porqué, con fecha -->
+- 2026-12-26 — **Compras en cuotas: no priorizar ni volver a proponer**, porque no se usan.
+  Límite conocido del importador: cuotas con la misma fecha y monto se toman como duplicadas.
 - 2026-10-26 — **Se retiran las inversiones** (salieron en 1.3.0; no resultaron como se
   esperaba). Detalle en `docs/decisiones/0006-retirar-inversiones.md`. El trabajo sin publicar
   quedó en la rama `archive/inversiones-wip`. No volver a proponer multi-moneda ni inversiones
