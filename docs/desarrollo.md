@@ -47,7 +47,8 @@ El script compila la interfaz, genera el icono `.icns` desde `web/public/logo.pn
 PyInstaller con `Sigma.spec`.
 
 El dibujo original del ícono es `assets/logo.svg`. Si lo cambias, regenera el PNG con
-`make logo` (necesita `rsvg-convert`: `brew install librsvg`) y commitea los dos archivos.
+`make logo` (necesita `rsvg-convert`: `brew install librsvg`) y commitea los dos archivos. Si cambian
+el margen o las esquinas del cuadrado, ajusta también las medidas de `scripts/windows_icon.py`.
 
 **Constrúyelo en un entorno virtual limpio.** PyInstaller recorre todo lo que sea importable, así
 que si tu entorno tiene numpy, Jupyter o similares, se van al bundle. `Sigma.spec` los excluye

@@ -10,7 +10,7 @@ Three rules shape it:
   detached shell script that first waits for this process to exit. Python
   stages everything, launches the script and quits; the script does the move.
 * **The old bundle is never thrown away until the new one is in place.** It is
-  moved aside inside the staging folder, and put back if the copy fails.
+  moved aside, and put back if the copy fails.
 * **A broken download must not reach ``/Applications``.** The bundle is checked
   before anything is touched: its signature has to validate and its version has
   to be the one that was promised.
@@ -67,8 +67,8 @@ fi
 open "$SIGMA_TARGET"
 """
 
-# Windows equivalent: waits for the running process to exit, moves the old
-# folder aside (retrying briefly for antivirus/handle release), copies the new
+# Windows equivalent: waits for the running process to exit, renames the old
+# folder (retrying while antivirus or WebView2 still hold it), copies the new
 # folder in (works across drives), rolls back on failure, and reopens Sigma.exe.
 WINDOWS_SWAP_SCRIPT = r"""# Written by sigma/installer.py. Lives in a temp folder with
 # the downloaded build and the one being replaced.
@@ -98,7 +98,7 @@ if (Test-Path -LiteralPath $prevDir) {
 }
 
 $moved = $false
-for ($i = 0; $i -lt 20; $i++) {
+for ($i = 0; $i -lt 60; $i++) {
     try {
         Move-Item -LiteralPath $targetDir -Destination $prevDir -Force
         $moved = $true
@@ -108,21 +108,29 @@ for ($i = 0; $i -lt 20; $i++) {
     }
 }
 if (-not $moved) {
+    # Still the old version, but never leave the user without a window.
+    Start-Process -FilePath (Join-Path $targetDir 'Sigma.exe') -WorkingDirectory $targetDir
     exit 1
 }
 
 try {
     Copy-Item -LiteralPath $newDir -Destination $targetDir -Recurse -Force
+    # The installer's uninstaller is not part of the zip; without it Sigma could
+    # no longer be removed from Windows settings.
+    Get-ChildItem -LiteralPath $prevDir -Filter 'unins*' -File |
+        Copy-Item -Destination $targetDir -Force
 } catch {
+    Write-Output $_
     if (Test-Path -LiteralPath $targetDir) {
         Remove-Item -LiteralPath $targetDir -Recurse -Force -ErrorAction SilentlyContinue
     }
     Move-Item -LiteralPath $prevDir -Destination $targetDir -Force
-    Start-Process -FilePath (Join-Path $targetDir 'Sigma.exe')
+    Start-Process -FilePath (Join-Path $targetDir 'Sigma.exe') -WorkingDirectory $targetDir
     exit 1
 }
 
-Start-Process -FilePath (Join-Path $targetDir 'Sigma.exe')
+Start-Process -FilePath (Join-Path $targetDir 'Sigma.exe') -WorkingDirectory $targetDir
+Remove-Item -LiteralPath $prevDir -Recurse -Force -ErrorAction SilentlyContinue
 """
 
 
@@ -375,14 +383,18 @@ def _launch_swap_windows(new_bundle: Path, target: Path, staging: Path) -> None:
             "SIGMA_PID": str(os.getpid()),
             "SIGMA_NEW": str(new_bundle),
             "SIGMA_TARGET": str(target),
-            "SIGMA_PREVIOUS": str(staging / "anterior"),
+            # Next to the app, not in the temp folder: Windows cannot move a
+            # folder to another drive, and the app may not live on C:.
+            "SIGMA_PREVIOUS": str(target.with_name(f"{target.name}.anterior")),
+            # The reopened app must not take itself for a child of this one.
+            "PYINSTALLER_RESET_ENVIRONMENT": "1",
         }
     )
 
-    flags = (
-        getattr(subprocess, "DETACHED_PROCESS", 0)
-        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    # Never DETACHED_PROCESS: without a console, powershell.exe exits with code 0
+    # and does not run the script. A child outlives its parent on Windows anyway.
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(
+        subprocess, "CREATE_NO_WINDOW", 0
     )
     log = (staging / "reemplazar.log").open("w", encoding="utf-8")
     subprocess.Popen(  # noqa: S603 — fixed script, paths passed as environment
@@ -398,6 +410,9 @@ def _launch_swap_windows(new_bundle: Path, target: Path, staging: Path) -> None:
             str(script),
         ],
         env=environment,
+        # The shortcut starts Sigma inside its own folder. Inheriting that would
+        # make the script itself the one keeping the folder from being moved.
+        cwd=staging,
         stdout=log,
         stderr=subprocess.STDOUT,
         creationflags=flags,

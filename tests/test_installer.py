@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -336,3 +338,71 @@ def test_windows_launch_swap_writes_powershell_script(tmp_path, monkeypatch):
     assert env["SIGMA_TARGET"] == str(target)
     assert env["SIGMA_NEW"] == str(new)
     assert env["SIGMA_PID"] == str(os.getpid())
+
+
+def launch_swap_from_inside(target: Path, new: Path, staging: Path) -> None:
+    """Hand over the swap the way the real app does.
+
+    From a process that is about to exit and whose working folder is the app
+    itself, which is how the Start menu shortcut opens Sigma.
+    """
+    staging.mkdir()
+    code = (
+        "import sys; from pathlib import Path; from sigma import installer; "
+        "installer._launch_swap(*map(Path, sys.argv[1:]))"
+    )
+    source = str(Path(installer.__file__).resolve().parents[1])
+    subprocess.run(
+        [sys.executable, "-c", code, str(new), str(target), str(staging)],
+        cwd=target,
+        env={**os.environ, "PYTHONPATH": source},
+        check=True,
+    )
+
+
+def runnable_windows_install(path: Path, version: str) -> Path:
+    """A fake install whose Sigma.exe can really be started (and exits at once)."""
+    folder = fake_windows_install(path, version=version)
+    system = Path(os.environ["SYSTEMROOT"]) / "System32"
+    shutil.copyfile(system / "whoami.exe", folder / "Sigma.exe")
+    return folder
+
+
+def wait_until(condition, seconds: float = 40) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell swap script")
+def test_windows_swap_replaces_the_folder_the_app_was_opened_from(tmp_path):
+    target = runnable_windows_install(tmp_path / "Programs" / "Sigma", version="2.0.0")
+    (target / "unins000.exe").write_text("uninstaller", encoding="utf-8")
+    new = runnable_windows_install(tmp_path / "nueva" / "Sigma", version="2.1.0")
+    staging = tmp_path / "staging"
+
+    launch_swap_from_inside(target, new, staging)
+
+    previous = target.with_name("Sigma.anterior")
+    done = wait_until(
+        lambda: installer.bundle_version(target) == "2.1.0" and not previous.exists()
+    )
+    assert done, (staging / "reemplazar.log").read_text(errors="replace")
+    assert (target / "unins000.exe").read_text(encoding="utf-8") == "uninstaller"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell swap script")
+def test_windows_failed_copy_puts_the_working_app_back(tmp_path):
+    target = runnable_windows_install(tmp_path / "Programs" / "Sigma", version="2.0.0")
+    staging = tmp_path / "staging"
+
+    launch_swap_from_inside(target, tmp_path / "no-existe", staging)
+
+    # The log gets the copy error right before the old folder is put back.
+    log = staging / "reemplazar.log"
+    assert wait_until(lambda: log.stat().st_size > 0)
+    assert wait_until(lambda: installer.bundle_version(target) == "2.0.0")
+    assert not target.with_name("Sigma.anterior").exists()
