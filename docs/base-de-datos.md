@@ -95,7 +95,12 @@ movements(
     reconciliation_id → reconciliations NULL,
     import_batch_id → import_batches NULL,
     import_hash,
+    to_claim INT DEFAULT 0, claim_id → claims NULL,
     created_at, deleted_at)
+
+claims(
+    id TEXT PK, name DEFAULT '', total INT, movement_count INT,
+    date, created_at, deleted_at)
 
 transfers(
     id TEXT PK, from_account → accounts, to_account → accounts,
@@ -152,13 +157,20 @@ Una conciliación nueva cierra **una cuenta** a una fecha de corte: guarda el sa
 (`statement_balance`; en una tarjeta, el cupo utilizado, o sea lo que se debe), el que calculó Sigma
 a esa fecha (`calculated_balance`) y `difference = statement_balance - calculated_balance`. Los
 movimientos de la cuenta hasta el corte quedan con su `reconciliation_id`. Si se pidió un ajuste, es
-un movimiento normal con descripción «Ajuste de conciliación», sellado en el mismo cierre. Las de
-Sigma 1.x tienen `account_id` y los tres saldos en `NULL`. Ver
+un movimiento normal con descripción «Ajuste de conciliación», sellado en el mismo cierre. Ver
 [0008](decisiones/0008-conciliacion-por-cuenta.md).
 
 El saldo de una cuenta *a una fecha* no se guarda: se reconstruye restando del saldo actual lo que
 movimientos y traspasos hicieron después. Los reportes de patrimonio mes a mes usan la misma
 aritmética.
+
+### Rendiciones
+
+`to_claim = 1` es un movimiento marcado «por rendir». Al rendir, todos los marcados pasan a
+`to_claim = 0` con el `claim_id` de la rendición nueva, cuyo `total` es gastos menos ingresos. Deshacer
+una rendición la marca con `deleted_at` y revierte ese paso. Nada de esto toca saldos,
+`review_status` ni `reconciliation_id`. Las que vienen de antes de 1.0 tienen `movement_count = 0`:
+solo guardaron el total, y por eso no se pueden deshacer. Ver [0012](decisiones/0012-rendiciones.md).
 
 ### Fechas
 
@@ -189,8 +201,10 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 6 | Sigma 2.0 Fase 2: tablas `import_batches` y `rules`; `import_batch_id` e `import_hash` (con índice único parcial sobre filas activas) en `movements` y `transfers`; `accounts.institution` para autodetectar cuentas al importar |
 | 7 | Sigma 2.0 Fase 3: `reconciliations.account_id`, `statement_balance`, `calculated_balance`, `difference` y `notes`, todas opcionales para no tocar las conciliaciones 1.x; índices sobre `reconciliations(account_id, date)` y `movements(reconciliation_id)`. Idempotente |
 | 8 | Sigma 2.0 Fase 4: `transfers.secondary_import_hash` (índice único parcial) y `transfers.linked`; tabla `recurring_marks`. Idempotente |
+| 9 | Rendiciones: tabla `claims`; `movements.to_claim` y `claim_id`. No marca ningún movimiento existente. Idempotente |
+| 10 | Las conciliaciones globales de 1.x (`account_id` vacío) se mueven a `claims` con su mismo `id`; sus movimientos cambian `reconciliation_id` por `claim_id`. Idempotente |
 
-Los pasos 5 a 8 son idempotentes: revisan si cada columna u objeto ya existe antes de crearlo.
+Los pasos 5 a 10 son idempotentes: revisan qué existe antes de crearlo o moverlo.
 
 ### Traspasos vinculados
 
@@ -215,13 +229,13 @@ Qué cambia en el camino:
 | `accounts.type` | `accounts.kind` |
 | tabla `movement_marks` | columna `movements.pending` |
 | `movements.created_at` (era la fecha) | `movements.date` |
-| `render_history` | `reconciliations` |
+| `render_history` | `claims` |
 | cuenta reservada `deleted` | cuenta normal marcada como eliminada |
 | `~/.config/sgm/config.toml` | tabla `meta` del propio `.db` |
 
-Lo único que no sobrevive es el vínculo entre las conciliaciones antiguas y sus movimientos: la
+Lo único que no sobrevive es el vínculo entre las rendiciones antiguas y sus movimientos: la
 tabla `render_history` guardaba solo un total, sin registrar qué cerraba. Esos movimientos quedan
-como ya conciliados pero sin conciliación asociada. De ahora en adelante el vínculo sí se guarda.
+como ya revisados pero sin rendición asociada. De ahora en adelante el vínculo sí se guarda.
 
 La migración está cubierta por `tests/test_schema.py`, que arma una base con el formato antiguo y
 verifica saldos, marcas, fechas y borrados.

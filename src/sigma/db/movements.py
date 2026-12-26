@@ -95,6 +95,14 @@ def resolve_review(
     return status, int(status == "to_review")
 
 
+def _check_claimable(movement: Any) -> None:
+    if movement["claim_id"]:
+        raise ValidationError(
+            f"'{movement['description']}' ya está en una rendición. "
+            "Para sacarlo, deshaz esa rendición en Rendiciones."
+        )
+
+
 # --- Movements -------------------------------------------------------------
 
 
@@ -111,6 +119,7 @@ def create_movement(
     notes: str = "",
     review_status: str | None = None,
     raw_description: str | None = None,
+    to_claim: bool = False,
 ) -> dict[str, Any]:
     """Register a movement. ``raw_description`` is the text as it came in (a
     bank statement line); it defaults to what the person typed."""
@@ -130,8 +139,8 @@ def create_movement(
         conn.execute(
             "INSERT INTO movements"
             " (id, kind, amount, description, raw_description, account_id, date, pending,"
-            "  review_status, category_id, notes, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "  review_status, category_id, notes, created_at, to_claim)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 movement_id,
                 kind,
@@ -145,6 +154,7 @@ def create_movement(
                 category_id or None,
                 clean_notes(notes),
                 now(),
+                int(to_claim),
             ),
         )
         apply_balance_change(conn, account_id, balance_delta(kind, account["kind"], amount))
@@ -194,6 +204,7 @@ def update_movement(
     category_id: Any = UNSET,
     notes: str | None = None,
     review_status: str | None = None,
+    to_claim: bool | None = None,
 ) -> dict[str, Any]:
     """Correct a movement in place. Every field is optional; the rest stays put.
 
@@ -214,8 +225,12 @@ def update_movement(
     new_notes = movement["notes"] if notes is None else clean_notes(notes)
     new_category = movement["category_id"] if category_id is UNSET else (category_id or None)
 
+    new_to_claim = movement["to_claim"] if to_claim is None else int(to_claim)
+
     _check_kind(new_kind)
     check_amount(new_amount)
+    if new_to_claim:
+        _check_claimable(movement)
     if movement["reconciliation_id"] and new_pending:
         raise ValidationError("Este movimiento ya fue conciliado.")
     # An archived category stays on the movements that have it; only a *new*
@@ -246,7 +261,8 @@ def update_movement(
     with transaction(db_path) as conn:
         conn.execute(
             "UPDATE movements SET kind = ?, amount = ?, description = ?, account_id = ?,"
-            " date = ?, pending = ?, review_status = ?, category_id = ?, notes = ?"
+            " date = ?, pending = ?, review_status = ?, category_id = ?, notes = ?,"
+            " to_claim = ?"
             " WHERE id = ?",
             (
                 new_kind,
@@ -258,6 +274,7 @@ def update_movement(
                 new_status,
                 new_category,
                 new_notes,
+                new_to_claim,
                 movement_id,
             ),
         )
@@ -294,18 +311,19 @@ def bulk_update(
     ids: list[str],
     review_status: str | None = None,
     category_id: Any = UNSET,
+    to_claim: bool | None = None,
 ) -> int:
-    """Confirm and/or categorise many rows of the timeline in one step.
+    """Confirm, categorise and/or mark to claim many rows of the timeline in one step.
 
     ``ids`` may mix movements and transfers: a transfer takes the review status
-    and ignores the category, which only movements have. Either everything is
+    and ignores the category and the claim mark, which only movements have. Either everything is
     applied or nothing is, so a half-confirmed selection can never happen.
     Returns how many rows were touched.
     """
     ids = list(dict.fromkeys(ids))
     if not ids:
         raise ValidationError("Elige al menos un movimiento.")
-    if review_status is None and category_id is UNSET:
+    if review_status is None and category_id is UNSET and to_claim is None:
         raise ValidationError("No hay nada que cambiar.")
     if review_status is not None:
         check_review_status(review_status)
@@ -315,7 +333,7 @@ def bulk_update(
     marks = ",".join("?" * len(ids))
     with transaction(db_path) as conn:
         movement_rows = conn.execute(
-            f"SELECT id, reconciliation_id FROM movements"
+            f"SELECT id, description, reconciliation_id, claim_id FROM movements"
             f" WHERE deleted_at IS NULL AND id IN ({marks})",
             ids,
         ).fetchall()
@@ -330,6 +348,11 @@ def bulk_update(
             raise NotFound("Alguno de los movimientos elegidos ya no existe.")
         if review_status == "to_review" and any(r["reconciliation_id"] for r in movement_rows):
             raise ValidationError("Alguno de los movimientos ya fue conciliado.")
+        if to_claim:
+            if not movement_rows:
+                raise ValidationError("Los traspasos no se rinden: elige gastos o ingresos.")
+            for row in movement_rows:
+                _check_claimable(row)
 
         movement_ids = [row["id"] for row in movement_rows]
         if movement_ids:
@@ -343,6 +366,11 @@ def bulk_update(
                 conn.execute(
                     f"UPDATE movements SET category_id = ? WHERE id IN ({sub})",
                     [category_id or None, *movement_ids],
+                )
+            if to_claim is not None:
+                conn.execute(
+                    f"UPDATE movements SET to_claim = ? WHERE id IN ({sub})",
+                    [int(to_claim), *movement_ids],
                 )
         if transfer_ids and review_status is not None:
             sub = ",".join("?" * len(transfer_ids))

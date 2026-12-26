@@ -20,9 +20,15 @@ entradas, reorganizar (agrupar, archivar lo viejo).
 
 ## Corrections
 <!-- Errores que ya me corrigieron. No repetirlos. -->
+- 2026-12-26 — **Rendir no es conciliar.** Rendir es marcar gastos e ingresos para pedir su
+  devolución en otro lado, y para el usuario es una función fundamental. Se perdió en 2.0 por
+  confundirla con la conciliación; no fusionarla ni retirarla (`docs/decisiones/0012-rendiciones.md`).
 
 ## Patterns
 <!-- Patrones técnicos y de trabajo que se repiten -->
+- 2026-12-26 — **Dependencia nueva de Python: abrir la app empaquetada antes del commit.** Los tests y
+  CI no la ejecutan. `fpdf2` pasaba todo y `dist/Sigma.app` no arrancaba, porque importa `unittest`
+  y `Sigma.spec` lo excluía.
 - 2026-12-26 — **`fixed` dentro de una vista queda atrapado en su bloque:** la animación `stagger`
   deja un `transform` que crea contexto de apilamiento. Los overlays van por portal a `body`.
 - 2026-10-26 — **Quitar una función ya publicada exige una migración, no un revert.** El archivo

@@ -80,7 +80,7 @@ hay librería de estado porque no hace falta.
 
 ## Modelo de datos
 
-Cinco tablas y un diccionario de configuración. El detalle está en
+Las tablas principales y un diccionario de configuración. El detalle está en
 [base-de-datos.md](base-de-datos.md).
 
 - **accounts** — de saldo (`debit`) o tarjeta de crédito (`credit`, con cupo).
@@ -89,7 +89,9 @@ Cinco tablas y un diccionario de configuración. El detalle está en
 - **recurring_marks** — lo que la persona confirmó o descartó entre los cobros recurrentes
   detectados. Es lo único que se guarda; la detección se calcula al pedirla.
 - **reconciliations** — el cierre de una cuenta contra el saldo del banco, con el vínculo a los
-  movimientos que selló (y, en las de 1.x, un lote global sin saldos).
+  movimientos que selló.
+- **claims** — rendiciones: los movimientos marcados «por rendir» que se cerraron juntos para pedir
+  su devolución. Independientes de revisar y de conciliar.
 - **meta** — versión del esquema y cuentas por defecto.
 
 Los montos son enteros en pesos chilenos. No hay decimales porque el peso no los usa, y los
@@ -101,7 +103,7 @@ enteros no acumulan error.
 2. Eliminar un registro revierte exactamente el cambio que hizo al saldo.
 3. Nada se borra de verdad: todo lleva `deleted_at`.
 4. Un gasto nunca puede dejar una cuenta de saldo en negativo ni pasarse del cupo de una tarjeta.
-5. Una conciliación conserva el neto y los saldos que registró aunque después se editen sus
+5. Una conciliación o una rendición conserva las cifras que registró aunque después se editen sus
    movimientos: es una foto de lo que era cierto en ese momento.
 6. Los reportes solo leen `movements`: los traspasos nunca son ingreso ni gasto, y lo borrado
    nunca cuenta.

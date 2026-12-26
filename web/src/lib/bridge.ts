@@ -17,6 +17,7 @@ interface PywebviewApi {
     accountId: string | null,
     categoryId: string | null,
   ): Promise<{ path: string | null; error?: string }>;
+  export_claim(claimId: string): Promise<{ path: string | null; error?: string }>;
   open_releases(): Promise<{ ok: boolean }>;
   quit(): Promise<{ ok: boolean }>;
   set_appearance(theme: 'dark' | 'light'): Promise<{ ok: boolean }>;
@@ -88,6 +89,15 @@ export async function exportMovements(
     categoryId ?? null,
   );
   return { available: true, ...result };
+}
+
+/** Save a claim as a PDF. Same rules as `exportMovements`. */
+export async function exportClaim(
+  claimId: string,
+): Promise<{ available: boolean; path: string | null; error?: string }> {
+  const bridge = await waitForBridge();
+  if (!bridge) return { available: false, path: null };
+  return { available: true, ...(await bridge.export_claim(claimId)) };
 }
 
 /**

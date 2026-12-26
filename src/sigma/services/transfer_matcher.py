@@ -59,6 +59,8 @@ def _live_movements(conn: Any) -> list[dict[str, Any]]:
         " a.kind AS account_kind"
         " FROM movements m JOIN accounts a ON a.id = m.account_id"
         " WHERE m.deleted_at IS NULL AND m.reconciliation_id IS NULL AND a.deleted_at IS NULL"
+        # Something to be paid back is spending, never half of a transfer.
+        " AND m.to_claim = 0 AND m.claim_id IS NULL"
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -265,6 +267,11 @@ def _fetch_movement(conn: Any, movement_id: str) -> dict[str, Any]:
     movement = dict(row)
     if movement["reconciliation_id"]:
         raise ValidationError("Uno de los movimientos ya fue conciliado y no se puede vincular.")
+    if movement["to_claim"] or movement["claim_id"]:
+        raise ValidationError(
+            f"'{movement['description']}' está en una rendición o por rendir, así que no se puede "
+            "vincular como traspaso. Quítale esa marca primero."
+        )
     return movement
 
 
@@ -514,7 +521,8 @@ def link_row(
     row = conn.execute(
         "SELECT m.*, a.kind AS account_kind FROM movements m"
         " JOIN accounts a ON a.id = m.account_id"
-        " WHERE m.id = ? AND m.deleted_at IS NULL AND m.reconciliation_id IS NULL",
+        " WHERE m.id = ? AND m.deleted_at IS NULL AND m.reconciliation_id IS NULL"
+        " AND m.to_claim = 0 AND m.claim_id IS NULL",
         (counterpart_id,),
     ).fetchone()
     if (

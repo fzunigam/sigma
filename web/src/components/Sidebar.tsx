@@ -4,6 +4,7 @@ import {
   LayoutGrid,
   Moon,
   Plus,
+  ReceiptText,
   Repeat,
   Settings,
   Sparkles,
@@ -23,6 +24,7 @@ export type View =
   | 'cuentas'
   | 'conciliar'
   | 'reportes'
+  | 'rendiciones'
   | 'importar'
   | 'reglas'
   | 'recurrentes'
@@ -36,6 +38,7 @@ const NAV_MAIN: NavItem[] = [
   { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight, key: '2' },
   { id: 'cuentas', label: 'Cuentas', icon: Wallet, key: '3' },
   { id: 'reportes', label: 'Reportes', icon: BarChart3, key: '4' },
+  { id: 'rendiciones', label: 'Rendiciones', icon: ReceiptText, key: '8' },
 ];
 
 const NAV_AUTOMATION: NavItem[] = [
@@ -56,6 +59,8 @@ interface Props {
   onNewAccount: () => void;
   /** Rows waiting for a look; shown as a badge on Movimientos. */
   toReview: number;
+  /** Movements marked to be paid back; shown as a badge on Rendiciones. */
+  toClaim: number;
   database: DatabaseStatus | null;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -69,6 +74,7 @@ export function Sidebar({
   onSelectAccount,
   onNewAccount,
   toReview,
+  toClaim,
   database,
   theme,
   onToggleTheme,
@@ -139,7 +145,13 @@ export function Sidebar({
               key={item.id}
               item={item}
               active={view === item.id || (item.id === 'cuentas' && view === 'conciliar')}
-              toReview={item.id === 'movimientos' ? toReview : 0}
+              badge={
+                item.id === 'movimientos'
+                  ? { count: toReview, label: 'por revisar' }
+                  : item.id === 'rendiciones'
+                    ? { count: toClaim, label: 'por rendir' }
+                    : undefined
+              }
               onClick={() => onNavigate(item.id)}
             />
           ))}
@@ -152,7 +164,6 @@ export function Sidebar({
               key={item.id}
               item={item}
               active={view === item.id}
-              toReview={0}
               onClick={() => onNavigate(item.id)}
             />
           ))}
@@ -164,7 +175,6 @@ export function Sidebar({
               key={item.id}
               item={item}
               active={view === item.id}
-              toReview={0}
               onClick={() => onNavigate(item.id)}
             />
           ))}
@@ -197,12 +207,12 @@ export function Sidebar({
 function NavButton({
   item,
   active,
-  toReview,
+  badge,
   onClick,
 }: {
   item: NavItem;
   active: boolean;
-  toReview: number;
+  badge?: { count: number; label: string };
   onClick: () => void;
 }) {
   const Icon = item.icon;
@@ -222,13 +232,13 @@ function NavButton({
     >
       <Icon size={15} className={active ? 'text-accent' : ''} />
       <span className="flex-1 text-left">{item.label}</span>
-      {toReview > 0 ? (
+      {badge && badge.count > 0 ? (
         <span
-          title={`${toReview} por revisar`}
+          title={`${badge.count} ${badge.label}`}
           className="min-w-5 h-[18px] px-1.5 grid place-items-center rounded-full
             bg-accent-soft text-accent text-label font-medium tnum"
         >
-          {toReview}
+          {badge.count}
         </span>
       ) : (
         <kbd className="opacity-0 transition-opacity group-hover:opacity-100">

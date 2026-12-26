@@ -12,6 +12,7 @@ const GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = 
       { keys: [modKey, '5'], label: 'Importar' },
       { keys: [modKey, '6'], label: 'Reglas' },
       { keys: [modKey, '7'], label: 'Recurrentes' },
+      { keys: [modKey, '8'], label: 'Rendiciones' },
       { keys: [modKey, ','], label: 'Ajustes' },
     ],
   },

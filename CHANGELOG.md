@@ -5,6 +5,20 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+### Added
+- **Rendiciones.** Vuelve la opción de marcar gastos e ingresos para pedir que te los devuelvan.
+  Marca *Por rendir* al registrar, desde el detalle de un movimiento o en varios a la vez; en
+  *Rendiciones* (`⌘8`) ves el total a pedir y lo cierras con *Rendir*. Cada rendición queda guardada
+  con sus movimientos y se puede deshacer. No tiene relación con conciliar.
+- **Exportar una rendición a PDF.** Un documento simple con la fecha, el detalle y el total, para
+  enviarlo a quien te devuelve la plata. No incluye tus cuentas, categorías ni notas.
+
+### Changed
+- Las conciliaciones globales de Sigma 1.x pasan al historial de Rendiciones, con sus movimientos.
+  Esos movimientos vuelven a poder conciliarse con el banco.
+- Al editar un movimiento desde Resumen o Conciliar, la casilla «Incluir en la conciliación» ahora
+  se llama «Por revisar», que es lo que hacía.
+
 ## [2.1.2] - 2026-12-26
 
 ### Changed

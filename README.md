@@ -108,6 +108,12 @@ muestra la diferencia con lo que ella calculó. Confirmas ahí mismo los movimie
 revisar y cierras. Si queda una diferencia, puedes registrar un ajuste. Cada cierre queda en el
 historial y siempre puedes abrirlo para ver qué movimientos selló.
 
+**Rendiciones** es para la plata que pagaste tú y otro te tiene que devolver. Marcas *Por rendir* en
+los gastos que correspondan (y en los ingresos, si te dieron un anticipo: se descuentan), y en
+*Rendiciones* ves cuánto pedir. *Rendir* los cierra juntos y deja la lista lista para empezar de
+nuevo. Cada una se puede abrir y exportar a PDF para enviarla. Marcar o rendir no cambia tus saldos. No es lo mismo que conciliar, que compara una cuenta con
+el banco.
+
 **Movimientos** muestra un mes a la vez, con sus totales de ingresos, gastos y balance. El
 buscador de arriba mira en todo tu historial, no solo en el mes que tienes a la vista, y no
 distingue mayúsculas ni tildes.

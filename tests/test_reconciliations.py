@@ -474,30 +474,6 @@ def test_an_unknown_reconciliation_is_not_found(db: Path):
         reconciliations.reconciliation_movements(db, "nope")
 
 
-def test_a_1x_global_reconciliation_still_lists_without_an_account(db: Path, wallet):
-    movement = movements.create_movement(db, "expense", 10_000, "Vieja", "wallet", date=PAST)
-    with transaction(db) as conn:
-        conn.execute(
-            "INSERT INTO reconciliations (id, net_amount, movement_count, date, created_at)"
-            " VALUES ('old', -10000, 1, '2026-06-01', '2026-06-01T10:00:00')"
-        )
-        conn.execute(
-            "UPDATE movements SET reconciliation_id = 'old', pending = 0,"
-            " review_status = 'confirmed' WHERE id = ?",
-            (movement["id"],),
-        )
-
-    (old,) = reconciliations.list_reconciliations(db)
-
-    assert old["account_id"] is None and old["account_name"] is None
-    assert old["statement_balance"] is None and old["difference"] is None
-    assert old["notes"] == "" and old["adjusted"] is False
-    assert [r["id"] for r in reconciliations.reconciliation_movements(db, "old")] == [
-        movement["id"]
-    ]
-    assert reconciliations.last_reconciled(db) == {}
-
-
 def test_last_reconciled_gives_the_latest_day_of_each_account(db: Path, wallet, card):
     reconciliations.run_reconciliation(db, "wallet", 100_000, "2026-12-01")
     reconciliations.run_reconciliation(db, "wallet", 100_000, "2026-12-08")

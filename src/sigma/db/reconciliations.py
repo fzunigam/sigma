@@ -11,9 +11,8 @@ If the two balances disagree the person may let Sigma book an explicit
 adjustment movement ("Ajuste de conciliación") inside the same transaction, so
 the books match the bank and the reason for the gap stays visible.
 
-Reconciliations written by Sigma 1.x were global: they closed whatever was
-pending in every account and recorded no balances. They keep ``account_id`` and
-the three balance columns empty and are still listed, unchanged.
+The global reconciliations of Sigma 1.x are claims now (:mod:`sigma.db.claims`):
+schema version 10 moves them.
 """
 
 from __future__ import annotations

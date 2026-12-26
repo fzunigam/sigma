@@ -54,6 +54,7 @@ MENUS: list[tuple[str, list[tuple[str, str, str, int] | None]]] = [
             ("Movimientos", "go:movimientos", "2", 0),
             ("Cuentas", "go:cuentas", "3", 0),
             ("Reportes", "go:reportes", "4", 0),
+            ("Rendiciones", "go:rendiciones", "8", 0),
             None,
             ("Importar", "go:importar", "5", 0),
             ("Reglas", "go:reglas", "6", 0),

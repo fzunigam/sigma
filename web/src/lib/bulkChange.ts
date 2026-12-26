@@ -1,5 +1,5 @@
 /**
- * The two quick actions of the review flow — confirm and categorise — update the
+ * The quick actions on a row — confirm, categorise, mark to claim — update the
  * cache first so the list answers on the same frame, and put everything back if
  * the server refuses.
  */
@@ -13,12 +13,13 @@ export interface BulkChange {
   review_status?: ReviewStatus;
   /** `null` clears the category; `undefined` leaves it alone. */
   category_id?: string | null;
+  to_claim?: boolean;
 }
 
 type Snapshot = [QueryKey, unknown][];
 
 /**
- * Applies a confirm/categorise to the cached lists and counters before the
+ * Applies the change to the cached lists and counters before the
  * server answers, and puts everything back if it refuses. Rows that no longer
  * match the filter of the list they sit in (a confirmed row on "Por revisar")
  * leave it at once.
@@ -63,6 +64,10 @@ export function useBulkChange(categories: Category[], onError: (text: string) =>
             category_color: category?.color ?? null,
           };
         }
+        // Something already in a claim stays there: the server will refuse it.
+        if (change.to_claim !== undefined && row.record === 'movement' && !row.claim_id) {
+          next = { ...next, to_claim: Number(change.to_claim) };
+        }
         return next;
       };
 
@@ -79,6 +84,7 @@ export function useBulkChange(categories: Category[], onError: (text: string) =>
           const updated = apply(row);
           const stays =
             (!filters.review_status || updated.review_status === filters.review_status) &&
+            (!filters.to_claim || updated.to_claim === 1) &&
             (!filters.uncategorized || updated.category_id === null) &&
             (!filters.category_id || updated.category_id === filters.category_id);
           if (stays) next.push(updated);
@@ -89,9 +95,11 @@ export function useBulkChange(categories: Category[], onError: (text: string) =>
       // Counters: what moves in or out of "Por revisar" and "Sin categoría".
       let review = 0;
       let uncategorized = 0;
+      let toClaim = 0;
       for (const row of known.values()) {
         const after = apply(row);
         review += Number(after.review_status === 'to_review') - Number(row.review_status === 'to_review');
+        toClaim += after.to_claim - row.to_claim;
         if (row.record === 'movement') {
           uncategorized += Number(after.category_id === null) - Number(row.category_id === null);
         }
@@ -106,7 +114,13 @@ export function useBulkChange(categories: Category[], onError: (text: string) =>
           : counts,
       );
       client.setQueryData<Summary>(keys.summary, (summary) =>
-        summary ? { ...summary, to_review: summary.to_review + review } : summary,
+        summary
+          ? {
+              ...summary,
+              to_review: summary.to_review + review,
+              to_claim: summary.to_claim + toClaim,
+            }
+          : summary,
       );
 
       return { snapshot };

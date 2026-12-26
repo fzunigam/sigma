@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { CategorySelect } from '../components/CategorySelect';
-import { AmountInput, DateInput, Field, Input, Segmented, Select } from '../components/Field';
+import { AmountInput, Checkbox, DateInput, Field, Input, Segmented, Select } from '../components/Field';
 import { api, ApiError } from '../lib/api';
 import { invalidateMoney } from '../lib/queries';
 import { todayIso } from '../lib/format';
@@ -50,6 +50,7 @@ export function QuickAdd({
   const [category, setCategory] = useState<string | null>(null);
   const [date, setDate] = useState(todayIso());
   const [notes, setNotes] = useState('');
+  const [toClaim, setToClaim] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const amountField = useRef<HTMLInputElement>(null);
@@ -100,6 +101,7 @@ export function QuickAdd({
           notes,
           date: date || null,
           review_status: 'confirmed',
+          to_claim: toClaim,
         });
       }
       invalidateMoney(client);
@@ -241,6 +243,16 @@ export function QuickAdd({
             disabled={noAccounts}
           />
         </Field>
+
+        {kind !== 'transfer' && (
+          <Checkbox
+            id="qa-rendir"
+            label="Por rendir"
+            hint="Queda en Rendiciones para pedir que te lo devuelvan."
+            checked={toClaim}
+            onChange={setToClaim}
+          />
+        )}
 
         {error && (
           <p className="flex items-start gap-2 text-xs text-negative">

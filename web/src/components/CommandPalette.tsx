@@ -8,6 +8,7 @@ import {
   Moon,
   Keyboard,
   Plus,
+  ReceiptText,
   Repeat,
   Scale,
   Search,
@@ -129,6 +130,9 @@ export function CommandPalette({ accounts, categories, theme, actions, onClose }
             </Command.Item>
             <Command.Item className={item} value="Reportes" keywords={['gráficos', 'categorías', 'comercios', 'exportar', 'csv', 'ahorro']} onSelect={run(() => actions.go('reportes'))}>
               <BarChart3 size={14} /> Reportes
+            </Command.Item>
+            <Command.Item className={item} value="Rendiciones" keywords={['rendir', 'devolución', 'reembolso', 'por rendir']} onSelect={run(() => actions.go('rendiciones'))}>
+              <ReceiptText size={14} /> Rendiciones
             </Command.Item>
             <Command.Item className={item} value="Conciliar cuenta" keywords={['cuadrar', 'saldo', 'banco', 'cierre']} onSelect={run(() => actions.go('cuentas'))}>
               <Scale size={14} /> Conciliar una cuenta

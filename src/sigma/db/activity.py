@@ -46,10 +46,15 @@ SELECT
     c.color         AS category_color,
     m.notes         AS notes,
     m.created_at    AS created_at,
-    0               AS linked
+    0               AS linked,
+    m.to_claim      AS to_claim,
+    m.claim_id      AS claim_id,
+    r.name          AS claim_name,
+    r.date          AS claim_date
 FROM movements m
 JOIN accounts a ON a.id = m.account_id
 LEFT JOIN categories c ON c.id = m.category_id
+LEFT JOIN claims r ON r.id = m.claim_id
 WHERE m.deleted_at IS NULL {movement_filter}
 
 UNION ALL
@@ -74,7 +79,11 @@ SELECT
     NULL            AS category_color,
     t.notes         AS notes,
     t.created_at    AS created_at,
-    t.linked        AS linked
+    t.linked        AS linked,
+    0               AS to_claim,
+    NULL            AS claim_id,
+    NULL            AS claim_name,
+    NULL            AS claim_date
 FROM transfers t
 JOIN accounts f ON f.id = t.from_account
 JOIN accounts d ON d.id = t.to_account
@@ -107,6 +116,8 @@ def list_activity(
     uncategorized: bool = False,
     review_status: str | None = None,
     reconciliation_id: str | None = None,
+    to_claim: bool = False,
+    claim_id: str | None = None,
     sort: str = "date_desc",
 ) -> list[dict[str, Any]]:
     """Movements and transfers on one timeline, newest first by default.
@@ -117,7 +128,8 @@ def list_activity(
     by one — or by "no category" — leaves transfers out. ``search`` matches the
     description, notes, category and account names ignoring case and accents.
     ``reconciliation_id`` lists what one reconciliation closed; only movements
-    carry that link, so transfers drop out.
+    carry that link, so transfers drop out. The same goes for ``to_claim`` (what
+    is marked to be paid back) and ``claim_id`` (what one claim took).
     """
     if sort not in SORTS:
         raise ValidationError("Ese orden no existe.")
@@ -170,6 +182,14 @@ def list_activity(
     if reconciliation_id:
         mov_sql += " AND m.reconciliation_id = ?"
         mov_args.append(reconciliation_id)
+        tr_sql += NEVER
+
+    if to_claim:
+        mov_sql += " AND m.to_claim = 1"
+        tr_sql += NEVER
+    if claim_id:
+        mov_sql += " AND m.claim_id = ?"
+        mov_args.append(claim_id)
         tr_sql += NEVER
 
     term = (search or "").strip()

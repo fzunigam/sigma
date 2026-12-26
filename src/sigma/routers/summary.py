@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from sigma import database
-from sigma.db import accounts, movements, preferences, reconciliations
+from sigma.db import accounts, claims, movements, preferences, reconciliations
 from sigma.services import reports
 
 router = APIRouter()
@@ -25,6 +25,7 @@ def summary(month: str | None = None) -> dict[str, Any]:
         "accounts": account_list,
         "totals": _totals(account_list),
         "to_review": movements.activity_counts(db)["to_review"],
+        "to_claim": claims.count_to_claim(db),
         "month": {"period": month, **movements.month_summary(db, month)},
         "previous_month": {"period": previous, **movements.month_summary(db, previous)},
         "recent": movements.list_activity(db, limit=8),

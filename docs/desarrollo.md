@@ -85,6 +85,7 @@ xattr -w com.apple.quarantine "0081;00000000;Safari;" /Applications/Sigma.app
 |---|---|
 | `test_accounts.py` | Crear, editar, renombrar y eliminar cuentas |
 | `test_movements.py` | Gastos, ingresos, transferencias, saldos y listados |
+| `test_claims.py` | Las rendiciones: marcar, rendir, deshacer, y su independencia de saldos, revisión y conciliación |
 | `test_reconciliations.py` | La conciliación por cuenta: saldo a una fecha, diferencia (débito y tarjeta), ajustes e historial |
 | `test_reports.py` | Reportes (serie mensual, patrimonio, categorías, comercios), exportación CSV y sus rutas |
 | `test_bridge.py` | Guardar el CSV desde el diálogo nativo (con una ventana simulada) |

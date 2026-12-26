@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 10
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -34,6 +34,16 @@ CREATE TABLE reconciliations (
     calculated_balance INTEGER,
     difference         INTEGER,
     notes              TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE claims (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL DEFAULT '',
+    total          INTEGER NOT NULL,
+    movement_count INTEGER NOT NULL,
+    date           TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    deleted_at     TEXT
 );
 
 CREATE TABLE categories (
@@ -94,7 +104,9 @@ CREATE TABLE movements (
     review_status     TEXT NOT NULL DEFAULT 'confirmed'
                       CHECK (review_status IN ('to_review', 'confirmed')),
     import_batch_id   TEXT REFERENCES import_batches(id),
-    import_hash       TEXT
+    import_hash       TEXT,
+    to_claim          INTEGER NOT NULL DEFAULT 0,
+    claim_id          TEXT REFERENCES claims(id)
 );
 
 CREATE TABLE transfers (
@@ -142,6 +154,7 @@ CREATE INDEX idx_movements_import_batch ON movements(import_batch_id);
 CREATE INDEX idx_transfers_import_batch ON transfers(import_batch_id);
 CREATE INDEX idx_reconciliations_account ON reconciliations(account_id, date);
 CREATE INDEX idx_movements_reconciliation ON movements(reconciliation_id);
+CREATE INDEX idx_movements_claim ON movements(claim_id);
 """
 
 # A sober starting set, offered only to brand-new files. Colours are tokens of
@@ -388,6 +401,58 @@ def _upgrade_to_8(conn: sqlite3.Connection) -> None:
     )
 
 
+def _upgrade_to_9(conn: sqlite3.Connection) -> None:
+    """Claims: movements marked to be paid back, closed apart from reconciliation.
+
+    Nothing is marked for existing rows. The 1.x mark became "to review" in
+    version 5, and the two can no longer be told apart.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS claims (
+            id             TEXT PRIMARY KEY,
+            name           TEXT NOT NULL DEFAULT '',
+            total          INTEGER NOT NULL,
+            movement_count INTEGER NOT NULL,
+            date           TEXT NOT NULL,
+            created_at     TEXT NOT NULL,
+            deleted_at     TEXT
+        )
+        """
+    )
+    _add_column(conn, "movements", "to_claim", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "movements", "claim_id", "TEXT REFERENCES claims(id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_movements_claim ON movements(claim_id)")
+
+
+def _upgrade_to_10(conn: sqlite3.Connection) -> None:
+    """The global reconciliations of 1.x were claims under another name: move them.
+
+    They are the ones without an account. Each keeps its id, date and count, and
+    the movements it closed go with it, free again to be reconciled against the
+    bank. Balances and review statuses are not touched.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    old = "SELECT id FROM reconciliations WHERE account_id IS NULL"
+    conn.execute(
+        "INSERT INTO claims (id, name, total, movement_count, date, created_at)"
+        " SELECT id, '', -net_amount, movement_count, date, created_at"
+        " FROM reconciliations WHERE account_id IS NULL"
+    )
+    # A movement claimed again since version 9 stays where the person put it.
+    conn.execute(
+        "UPDATE movements SET claim_id = reconciliation_id"
+        f" WHERE reconciliation_id IN ({old}) AND claim_id IS NULL AND to_claim = 0"
+    )
+    conn.execute(
+        f"UPDATE movements SET reconciliation_id = NULL WHERE reconciliation_id IN ({old})"
+    )
+    conn.execute("DELETE FROM reconciliations WHERE account_id IS NULL")
+
+
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
 Step = str | Callable[[sqlite3.Connection], None]
@@ -437,6 +502,10 @@ UPGRADES: dict[int, tuple[Step, ...]] = {
     7: (_upgrade_to_7,),
     # Linked transfers (second import hash) and recurring-expense verdicts.
     8: (_upgrade_to_8,),
+    # Claims: movements marked to be paid back.
+    9: (_upgrade_to_9,),
+    # Global 1.x reconciliations become claims.
+    10: (_upgrade_to_10,),
 }
 
 
@@ -505,16 +574,16 @@ def migrate_legacy_database(
     * ``movement_marks.marked`` folds into ``movements.pending``.
     * ``movements.created_at`` held the movement's *date*; it becomes ``date``,
       and the real audit timestamp comes from the old ``updated_at``.
-    * ``render_history`` becomes ``reconciliations``. Old rows recorded only a
+    * ``render_history`` becomes ``claims``. Old rows recorded only a
       net amount, so the link back to their movements cannot be recovered:
       already-rendered movements land with ``pending = 0`` and no
-      ``reconciliation_id``.
+      ``claim_id``.
     """
     if not is_legacy_database(source):
         raise ValueError(f"{source} no es una base de datos Sigma anterior a 1.0")
 
     create_database(target)
-    counts = {"accounts": 0, "movements": 0, "transfers": 0, "reconciliations": 0}
+    counts = {"accounts": 0, "movements": 0, "transfers": 0, "claims": 0}
 
     with connect(source) as old, transaction(target) as new:
         for row in old.execute("SELECT * FROM accounts"):
@@ -544,11 +613,11 @@ def migrate_legacy_database(
             if row["deleted_at"]:
                 continue
             new.execute(
-                "INSERT INTO reconciliations (id, net_amount, movement_count, date, created_at)"
+                "INSERT INTO claims (id, total, movement_count, date, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
-                (row["id"], row["net_amount"], 0, row["rendered_at"], row["updated_at"]),
+                (row["id"], -row["net_amount"], 0, row["rendered_at"], row["updated_at"]),
             )
-            counts["reconciliations"] += 1
+            counts["claims"] += 1
 
         movements = old.execute(
             "SELECT m.*, COALESCE(mk.marked, 0) AS marked"

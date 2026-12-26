@@ -94,6 +94,21 @@ def test_export_without_a_window_does_nothing():
     assert Bridge().export_movements("2026-12-01", "2026-12-31") == {"path": None}
 
 
+def test_a_claim_is_saved_as_a_pdf(tmp_path: Path):
+    client = TestClient(app)
+    client.post(
+        "/api/movements",
+        json={"kind": "expense", "amount": 900, "description": "Taxi", "to_claim": True},
+    )
+    claim = client.post("/api/claims", json={"name": "Viaje", "date": "2026-12-05"}).json()
+    bridge, window = bridge_with(str(tmp_path / "salida"))
+
+    assert bridge.export_claim(claim["id"]) == {"path": str(tmp_path / "salida.pdf")}
+    assert (tmp_path / "salida.pdf").read_bytes().startswith(b"%PDF-")
+    assert window.asked["save_filename"] == "rendicion-viaje-2026-12-05.pdf"
+    assert "no existe" in bridge.export_claim("nope")["error"]
+
+
 def test_reveal_uses_explorer_on_windows(tmp_path: Path, monkeypatch):
     target = tmp_path / "finanzas.db"
     target.write_text("", encoding="utf-8")

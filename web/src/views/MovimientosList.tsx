@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, ReceiptText, X } from 'lucide-react';
 import { ActivityRow } from '../components/ActivityRow';
 import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
@@ -125,12 +125,14 @@ export function BatchBar({
   count,
   categories,
   onConfirm,
+  onClaim,
   onCategory,
   onClear,
 }: {
   count: number;
   categories: Category[];
   onConfirm: () => void;
+  onClaim: () => void;
   onCategory: (id: string | null) => void;
   onClear: () => void;
 }) {
@@ -144,6 +146,9 @@ export function BatchBar({
       </span>
       <Button size="sm" variant="secondary" icon={<Check size={12} />} onClick={onConfirm}>
         Confirmar
+      </Button>
+      <Button size="sm" variant="secondary" icon={<ReceiptText size={12} />} onClick={onClaim}>
+        Por rendir
       </Button>
       <Select
         aria-label="Asignar categoría a la selección"

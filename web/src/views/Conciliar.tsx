@@ -73,8 +73,8 @@ export function Conciliar({ account, categories, onBack, onEdit, onChanged, noti
         result.difference === 0
           ? `${account.name}: conciliada, el saldo cuadra.`
           : result.adjusted
-            ? `${account.name}: conciliada con un ajuste de ${money(Math.abs(result.difference ?? 0))}.`
-            : `${account.name}: conciliada con una diferencia de ${money(Math.abs(result.difference ?? 0))}.`,
+            ? `${account.name}: conciliada con un ajuste de ${money(Math.abs(result.difference))}.`
+            : `${account.name}: conciliada con una diferencia de ${money(Math.abs(result.difference))}.`,
       );
       onChanged();
       onBack();

@@ -53,6 +53,8 @@ export interface MovementEdit {
   category_id?: string | null;
   notes?: string;
   review_status?: ReviewStatus;
+  /** Marked to be paid back by someone else. */
+  to_claim?: boolean;
 }
 
 export interface TransferEdit {
@@ -90,6 +92,12 @@ export interface Activity {
   created_at: string;
   /** A transfer made by linking the two halves of one payment; it can be split again. */
   linked: number;
+  /** 1 while it waits to go into a claim. */
+  to_claim: number;
+  /** The claim that took it, with its name (may be empty) and date. */
+  claim_id: string | null;
+  claim_name: string | null;
+  claim_date: string | null;
 }
 
 /** What narrows the movements list. Mirrors the query string of `/api/movements`. */
@@ -104,6 +112,7 @@ export interface ActivityFilters {
   review_status?: ReviewStatus;
   search?: string;
   reconciliation_id?: string;
+  to_claim?: boolean;
   sort?: 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc';
   limit?: number;
 }
@@ -117,25 +126,22 @@ export interface ActivityCounts {
   uncategorized: number;
 }
 
-/**
- * A close. The ones written by Sigma 1.x were global: no account and no
- * balances (those fields are `null`); the new ones close a single account.
- */
+/** The close of one account against its bank balance. */
 export interface Reconciliation {
   id: string;
   net_amount: number;
   movement_count: number;
   date: string;
   created_at: string;
-  account_id: string | null;
-  account_name: string | null;
-  account_kind: AccountKind | null;
+  account_id: string;
+  account_name: string;
+  account_kind: AccountKind;
   /** What the bank said. For a card, the used credit line (what is owed). */
-  statement_balance: number | null;
+  statement_balance: number;
   /** What Sigma calculated for that day, before any adjustment. */
-  calculated_balance: number | null;
+  calculated_balance: number;
   /** `statement_balance - calculated_balance`. */
-  difference: number | null;
+  difference: number;
   notes: string;
   /** An adjustment movement was booked to absorb the difference. */
   adjusted: boolean;
@@ -170,6 +176,8 @@ export interface Summary {
   totals: { available: number; debt: number; net: number };
   /** Movements and transfers waiting for a look, in every month. */
   to_review: number;
+  /** Movements marked to be paid back and not in a claim yet. */
+  to_claim: number;
   month: MonthTotals;
   previous_month: MonthTotals;
   recent: Activity[];
@@ -225,6 +233,7 @@ export interface MovFilters {
   review?: boolean;
 }
 
+export * from './typesClaims';
 export * from './typesReports';
 export * from './typesImports';
 export * from './typesAutomation';
