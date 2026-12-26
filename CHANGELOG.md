@@ -5,6 +5,10 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+### Changed
+- **La ventana principal ahora se abre ocupando toda la pantalla disponible.** En macOS respeta la
+  barra de menú y el Dock; en Windows se abre maximizada respetando la barra de tareas.
+
 ## [2.5.1] - 2026-12-26
 
 ### Fixed
