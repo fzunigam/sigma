@@ -5,6 +5,8 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-26
+
 ### Added
 - **Marcar para rendir al importar.** Cada movimiento de la cartola tiene una casilla *Rendir*: lo que
   marques queda en Rendiciones al importar, y arriba de la lista ves cuántos llevas y cuánto suman.
