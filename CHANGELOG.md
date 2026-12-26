@@ -5,6 +5,13 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+### Added
+- **Marcar para rendir al importar.** Cada movimiento de la cartola tiene una casilla *Rendir*: lo que
+  marques queda en Rendiciones al importar, y arriba de la lista ves cuántos llevas y cuánto suman.
+- **Poner nombre al importar.** Junto al nombre en cartola hay un campo *Nombre personalizado*. Viene
+  relleno si una regla lo define; si no, queda vacío para escribirlo (`↵` pasa al siguiente). Sin nombre
+  personalizado se usa el de la cartola.
+
 ## [2.4.0] - 2026-12-26
 
 ### Changed

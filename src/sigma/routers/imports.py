@@ -26,6 +26,7 @@ class CommitRow(BaseModel):
     category_id: str | None = None
     transfer_account_id: str | None = None
     auto_confirm: bool = False
+    to_claim: bool = False
     manual_movement_id: str | None = None
     counterpart_type: str | None = Field(default=None, pattern="^(movement|transfer)$")
     counterpart_id: str | None = None

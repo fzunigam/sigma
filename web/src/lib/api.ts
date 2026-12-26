@@ -241,6 +241,7 @@ export const api = {
       category_id?: string | null;
       transfer_account_id?: string | null;
       auto_confirm?: boolean;
+      to_claim?: boolean;
       manual_movement_id?: string | null;
       counterpart_type?: 'movement' | 'transfer' | null;
       counterpart_id?: string | null;
