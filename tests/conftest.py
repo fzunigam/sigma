@@ -1,11 +1,31 @@
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import pytest
 
-from sigma.db import accounts
+from sigma.db import accounts, connection
 from sigma.db.schema import create_database
+
+
+@pytest.fixture(autouse=True)
+def skip_disk_sync(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not wait for the physical disk on every commit.
+
+    ``synchronous=FULL`` only matters if the machine loses power, which no test
+    simulates, and on Windows runners it is most of the suite's time. Commits,
+    rollbacks and the journal behave the same. ``durable`` tests opt out.
+    """
+    if request.node.get_closest_marker("durable"):
+        return
+    configure = connection._configure
+
+    def configure_without_sync(conn: sqlite3.Connection) -> None:
+        configure(conn)
+        conn.execute("PRAGMA synchronous = OFF")
+
+    monkeypatch.setattr(connection, "_configure", configure_without_sync)
 
 
 @pytest.fixture

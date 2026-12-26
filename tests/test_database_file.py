@@ -252,6 +252,17 @@ def _unused_pid() -> int:
     return candidate
 
 
+@pytest.mark.durable
+@pytest.mark.parametrize("open_db", [connection.connect, connection.transaction])
+def test_writes_reach_the_disk_before_a_sync_client_sees_them(drive: Path, open_db):
+    path = database.create(drive / "finanzas.db")
+
+    with open_db(path) as conn:
+        assert conn.execute("PRAGMA synchronous").fetchone()[0] == 2  # FULL
+        assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
+        assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+
 def test_close_releases_the_lock(drive: Path):
     path = database.create(drive / "finanzas.db")
     database.close()
