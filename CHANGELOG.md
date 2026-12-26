@@ -5,6 +5,8 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-26
+
 ### Added
 - **Rendiciones.** Vuelve la opción de marcar gastos e ingresos para pedir que te los devuelvan.
   Marca *Por rendir* al registrar, desde el detalle de un movimiento o en varios a la vez; en
