@@ -8,6 +8,7 @@ import { Money } from '../components/Money';
 import { ImportarPreview } from './ImportarPreview';
 import { api, ApiError } from '../lib/api';
 import { shortDate } from '../lib/format';
+import { actionOf, transferAccountOf } from '../lib/importRows';
 import { invalidateImports, useImports } from '../lib/queries';
 import type { Account, CsvMapping, ImportPreview, ImportRowAction } from '../lib/types';
 import type { Notify } from './CuentaModales';
@@ -38,6 +39,7 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [accountId, setAccountId] = useState('');
+  const [payerId, setPayerId] = useState('');
   const [csvMapping, setCsvMapping] = useState<CsvMapping | null>(null);
   const [actions, setActions] = useState<Record<number, ImportRowAction>>({});
   const [undoingId, setUndoingId] = useState<string | null>(null);
@@ -53,6 +55,7 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
       setFile(selectedFile);
       setPreview(result);
       setAccountId(opts?.account_id ?? result.suggested_account_id ?? accounts[0]?.id ?? '');
+      setPayerId(result.payment_account_id ?? '');
       setCsvMapping(opts?.csv_mapping ?? result.suggested_mapping ?? null);
       setActions({});
     } catch (caught) {
@@ -102,20 +105,23 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
         statement_balance: preview.statement_balance,
         remember_institution: true,
         csv_mapping: preview.source === 'csv' ? csvMapping : null,
-        rows: preview.rows.map((r) => ({
-          date: r.date,
-          kind: r.kind,
-          amount: r.amount,
-          raw_description: r.raw_description,
-          description: r.description,
-          action: actions[r.index] ?? r.action,
-          category_id: r.category_id,
-          transfer_account_id: r.transfer_account_id,
-          auto_confirm: r.auto_confirm,
-          manual_movement_id: r.manual_match?.id ?? null,
-          counterpart_type: r.transfer_match?.type ?? null,
-          counterpart_id: r.transfer_match?.id ?? null,
-        })),
+        rows: preview.rows.map((r) => {
+          const transferAccountId = transferAccountOf(r, preview, payerId);
+          return {
+            date: r.date,
+            kind: r.kind,
+            amount: r.amount,
+            raw_description: r.raw_description,
+            description: r.description,
+            action: actionOf(r, actions[r.index], transferAccountId),
+            category_id: r.category_id,
+            transfer_account_id: transferAccountId,
+            auto_confirm: r.auto_confirm,
+            manual_movement_id: r.manual_match?.id ?? null,
+            counterpart_type: r.transfer_match?.type ?? null,
+            counterpart_id: r.transfer_match?.id ?? null,
+          };
+        }),
       });
       invalidateImports(client);
       setPreview(null);
@@ -211,6 +217,8 @@ export function Importar({ accounts, notify, onGoToMovements }: Props) {
             accounts={accounts}
             accountId={accountId}
             onAccountChange={(id) => void onAccountChange(id)}
+            payerId={payerId}
+            onPayerChange={setPayerId}
             actions={actions}
             onActionChange={(index, action) => setActions((prev) => ({ ...prev, [index]: action }))}
             onApplyCsvMapping={(mapping) => void onApplyCsvMapping(mapping)}

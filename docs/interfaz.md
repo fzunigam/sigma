@@ -135,6 +135,11 @@ con *Deshacer*; en el inspector de un traspaso vinculado, *Separar* lo devuelve 
 En Importar la misma idea aparece como una opción más de la fila, y solo se marca sola cuando la
 coincidencia es clara.
 
+Los pagos de una tarjeta («MONTO CANCELADO») que aún no están en Sigma se proponen como traspaso
+hacia ella. Un solo selector, sobre la lista, dice desde qué cuenta salieron todos; viene elegida la
+del último pago a esa tarjeta o, si no hay, la del mismo banco o la única cuenta de saldo. Si no se
+puede saber, queda vacío y los pagos se omiten hasta elegir una.
+
 ## Resumen
 
 Cuatro tarjetas: **Patrimonio neto**, **Disponible en cuentas**, **Deuda en tarjetas** (con barra

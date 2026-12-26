@@ -65,17 +65,24 @@ def _live_movements(conn: Any) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def _open_transfers(conn: Any) -> list[dict[str, Any]]:
-    """Transfers that could still receive the import hash of their other half."""
+def _open_transfers(conn: Any, *, half_linked: bool = False) -> list[dict[str, Any]]:
+    """Transfers that could still receive the import hash of their other half.
+
+    ``half_linked`` adds the ones already linked that carry a single hash: a
+    payment noted by hand and then recognised in one of the two statements.
+    """
+    still_open = (
+        "(t.linked = 0 OR t.secondary_import_hash IS NULL)" if half_linked else "t.linked = 0"
+    )
     rows = conn.execute(
         "SELECT t.id, t.from_account, t.to_account, t.amount, t.description, t.date,"
-        " t.review_status, t.import_hash, f.name AS from_name, d.name AS to_name,"
+        " t.review_status, t.import_hash, t.linked, f.name AS from_name, d.name AS to_name,"
         " b.account_id AS batch_account"
         " FROM transfers t"
         " JOIN accounts f ON f.id = t.from_account"
         " JOIN accounts d ON d.id = t.to_account"
         " LEFT JOIN import_batches b ON b.id = t.import_batch_id"
-        " WHERE t.deleted_at IS NULL AND t.linked = 0"
+        f" WHERE t.deleted_at IS NULL AND {still_open}"
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -412,16 +419,27 @@ class CounterpartIndex:
     def load(cls, db_path: Path, account: dict[str, Any]) -> CounterpartIndex:
         with connect(db_path) as conn:
             movements = [m for m in _live_movements(conn) if m["account_id"] != account["id"]]
-            transfers = _open_transfers(conn)
+            transfers = _open_transfers(conn, half_linked=True)
         return cls(account, movements, transfers, set())
 
     def find(
-        self, *, kind: str, amount: int, date: str, text: str, card_payment: bool = False
+        self,
+        *,
+        kind: str,
+        amount: int,
+        date: str,
+        text: str,
+        card_payment: bool = False,
+        own_hashes: frozenset[str] = frozenset(),
     ) -> dict[str, Any] | None:
         """The best existing record that is the other half of this statement row.
 
         A transfer already recorded from the other statement wins over a loose
         movement: it is the same payment, only waiting for this row's hash.
+
+        Card payments also look at half-linked transfers, since they are recorded
+        by default and would otherwise count twice. ``own_hashes`` are those of the
+        statement being read: a transfer holding one of them already has this side.
         """
         if kind == "expense" and self.account["kind"] == "credit":
             return None  # money cannot leave a card as a transfer
@@ -431,6 +449,10 @@ class CounterpartIndex:
 
         for transfer in self.transfers:
             if transfer["id"] in self.used or transfer["amount"] != amount:
+                continue
+            if transfer["linked"] and (
+                not card_payment or transfer["import_hash"] in own_hashes
+            ):
                 continue
             if not _transfer_takes(transfer, self.account["id"], kind):
                 continue
@@ -501,7 +523,8 @@ def link_row(
         row = conn.execute(
             "SELECT t.*, b.account_id AS batch_account FROM transfers t"
             " LEFT JOIN import_batches b ON b.id = t.import_batch_id"
-            " WHERE t.id = ? AND t.deleted_at IS NULL AND t.linked = 0",
+            " WHERE t.id = ? AND t.deleted_at IS NULL"
+            " AND (t.linked = 0 OR t.secondary_import_hash IS NULL)",
             (counterpart_id,),
         ).fetchone()
         if row is None or row["amount"] != amount or not _transfer_takes(

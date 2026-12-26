@@ -5,12 +5,14 @@ import { Card } from '../components/Card';
 import { Field, Select } from '../components/Field';
 import { Money } from '../components/Money';
 import { shortDate } from '../lib/format';
+import { actionOf, transferAccountOf } from '../lib/importRows';
 import { ImportarCsvMapping } from './ImportarCsvMapping';
 import { ImportarFila } from './ImportarFila';
 import type {
   Account,
   CsvMapping,
   ImportPreview,
+  ImportPreviewRow,
   ImportRowAction,
   ImportRowStatus,
 } from '../lib/types';
@@ -20,6 +22,9 @@ interface Props {
   accounts: Account[];
   accountId: string;
   onAccountChange: (id: string) => void;
+  /** Account the card payments in the statement came from; empty while unknown. */
+  payerId: string;
+  onPayerChange: (id: string) => void;
   actions: Record<number, ImportRowAction>;
   onActionChange: (index: number, action: ImportRowAction) => void;
   onApplyCsvMapping: (mapping: CsvMapping) => void;
@@ -33,6 +38,8 @@ export function ImportarPreview({
   accounts,
   accountId,
   onAccountChange,
+  payerId,
+  onPayerChange,
   actions,
   onActionChange,
   onApplyCsvMapping,
@@ -44,11 +51,17 @@ export function ImportarPreview({
   const visibleRows =
     filter === 'all' ? preview.rows : preview.rows.filter((r) => r.status === filter);
 
-  const toImportCount = preview.rows.filter((r) => (actions[r.index] ?? r.action) === 'import').length;
-  const toLinkCount = preview.rows.filter((r) => {
-    const action = actions[r.index] ?? r.action;
-    return action === 'link_manual' || action === 'link_transfer';
-  }).length;
+  const resolve = (row: ImportPreviewRow) => {
+    const transferId = transferAccountOf(row, preview, payerId);
+    return { transferId, action: actionOf(row, actions[row.index], transferId) };
+  };
+  const resolved = preview.rows.map((row) => resolve(row).action);
+  const toImportCount = resolved.filter((action) => action === 'import').length;
+  const toLinkCount = resolved.filter(
+    (action) => action === 'link_manual' || action === 'link_transfer',
+  ).length;
+  const payments = preview.counts.card_payment;
+  const toCard = accounts.find((acc) => acc.id === accountId)?.kind === 'credit';
   const toSkipCount = preview.rows.length - toImportCount - toLinkCount;
 
   return (
@@ -115,6 +128,35 @@ export function ImportarPreview({
           </div>
         )}
 
+        {toCard && payments > 0 && (
+          <div className="mt-4 pt-3 border-t border-line flex flex-wrap items-center gap-x-3 gap-y-2">
+            <label htmlFor="imp-payer" className="text-xs text-text-muted">
+              {payments === 1
+                ? 'El pago de la tarjeta se registra como traspaso desde'
+                : `Los ${payments} pagos de la tarjeta se registran como traspasos desde`}
+            </label>
+            <div className="w-56">
+              <Select
+                id="imp-payer"
+                value={payerId}
+                onChange={(event) => onPayerChange(event.target.value)}
+              >
+                <option value="">Elige una cuenta…</option>
+                {accounts
+                  .filter((acc) => acc.kind === 'debit')
+                  .map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            {!payerId && (
+              <span className="text-xs text-caution">Sin una cuenta de origen se omiten.</span>
+            )}
+          </div>
+        )}
+
         {preview.source === 'csv' && preview.csv_headers.length > 0 && (
           <ImportarCsvMapping preview={preview} onApply={onApplyCsvMapping} />
         )}
@@ -157,14 +199,18 @@ export function ImportarPreview({
           </div>
 
           <div className="divide-y divide-line max-h-[52vh] overflow-y-auto">
-            {visibleRows.map((row) => (
-              <ImportarFila
-                key={row.index}
-                row={row}
-                action={actions[row.index] ?? row.action}
-                onAction={(next) => onActionChange(row.index, next)}
-              />
-            ))}
+            {visibleRows.map((row) => {
+              const { transferId, action } = resolve(row);
+              return (
+                <ImportarFila
+                  key={row.index}
+                  row={row}
+                  action={action}
+                  transferName={accounts.find((acc) => acc.id === transferId)?.name ?? null}
+                  onAction={(next) => onActionChange(row.index, next)}
+                />
+              );
+            })}
           </div>
         </Card>
       )}

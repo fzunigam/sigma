@@ -78,6 +78,37 @@ def suggest_account(db_path: Path, source: str) -> str | None:
     return all_accounts[0]["id"] if len(all_accounts) == 1 else None
 
 
+def suggest_payer(db_path: Path, card: dict[str, Any], source: str) -> str | None:
+    """Pick the account a card is most likely paid from, or None if it is anyone's guess.
+
+    The account behind the latest payment to this card wins, so the choice made
+    in one import is already there in the next one.
+    """
+    if card["kind"] != "credit":
+        return None
+    debits = [a for a in accounts_db.list_accounts(db_path) if a["kind"] == "debit"]
+    debit_ids = {a["id"] for a in debits}
+    with connect(db_path) as conn:
+        previous = conn.execute(
+            "SELECT from_account FROM transfers WHERE to_account = ? AND deleted_at IS NULL"
+            " ORDER BY date DESC, created_at DESC",
+            (card["id"],),
+        ).fetchall()
+    for row in previous:
+        if row["from_account"] in debit_ids:
+            return row["from_account"]
+
+    if source == "santander_tc":
+        same_bank = [
+            a
+            for a in debits
+            if a.get("institution") == "santander_cta_cte" or "santander" in fold_ascii(a["name"])
+        ]
+        if len(same_bank) == 1:
+            return same_bank[0]["id"]
+    return debits[0]["id"] if len(debits) == 1 else None
+
+
 def _existing_hashes(db_path: Path) -> set[str]:
     with connect(db_path) as conn:
         mov_hashes = {
@@ -165,6 +196,10 @@ def preview_import(
     counterparts = (
         transfer_matcher.CounterpartIndex.load(db_path, account_row) if account_row else None
     )
+    payer_id = suggest_payer(db_path, account_row, stmt.source) if account_row else None
+    debit_names = {
+        a["id"]: a["name"] for a in accounts_db.list_accounts(db_path) if a["kind"] == "debit"
+    }
 
     occurrences: dict[tuple[str, str, int, str], int] = defaultdict(int)
     preview_rows: list[dict[str, Any]] = []
@@ -180,14 +215,18 @@ def preview_import(
 
     hash_account = resolved_account or "__unassigned__"
 
-    for idx, row in enumerate(stmt.rows):
+    row_hashes: list[str] = []
+    for row in stmt.rows:
         key = (row.date, row.kind, row.amount, fold_ascii(row.raw_description))
-        occ_idx = occurrences[key]
-        occurrences[key] += 1
-
-        imp_hash = compute_import_hash(
-            hash_account, row.date, row.kind, row.amount, row.raw_description, occ_idx
+        row_hashes.append(
+            compute_import_hash(
+                hash_account, row.date, row.kind, row.amount, row.raw_description, occurrences[key]
+            )
         )
+        occurrences[key] += 1
+    own_hashes = frozenset(row_hashes)
+
+    for idx, (row, imp_hash) in enumerate(zip(stmt.rows, row_hashes, strict=True)):
 
         matched_rule = rules_engine.evaluate_rules(
             active_rules,
@@ -216,14 +255,13 @@ def preview_import(
             default_action = "skip"
             counts["duplicate"] += 1
         else:
-            if not row.is_card_payment:
-                manual_match = _find_manual_match(
-                    manual_rows,
-                    used_manual_ids,
-                    kind=row.kind,
-                    amount=row.amount,
-                    date_iso=row.date,
-                )
+            manual_match = _find_manual_match(
+                manual_rows,
+                used_manual_ids,
+                kind=row.kind,
+                amount=row.amount,
+                date_iso=row.date,
+            )
             if manual_match is None and counterparts is not None:
                 transfer_match = counterparts.find(
                     kind=row.kind,
@@ -231,6 +269,7 @@ def preview_import(
                     date=row.date,
                     text=f"{row.raw_description} {row.description}",
                     card_payment=row.is_card_payment,
+                    own_hashes=own_hashes,
                 )
 
             if manual_match is not None:
@@ -245,7 +284,13 @@ def preview_import(
                 counts["transfer_match"] += 1
             elif row.is_card_payment:
                 status = "card_payment"
-                default_action = "skip"
+                # Paying the card is money moved from one of the user's own accounts.
+                # A rule that names the account wins over the guess; without a known
+                # origin the row would enter as income, which it is not.
+                if transfer_account_id not in debit_names:
+                    transfer_account_id = payer_id
+                    transfer_account_name = debit_names.get(payer_id or "")
+                default_action = "import" if transfer_account_id in debit_names else "skip"
                 counts["card_payment"] += 1
             elif matched_rule is not None:
                 status = "rule_matched"
@@ -289,6 +334,7 @@ def preview_import(
         "source_label": stmt.source_label,
         "filename": stmt.filename,
         "suggested_account_id": resolved_account,
+        "payment_account_id": payer_id,
         "period_start": stmt.period_start,
         "period_end": stmt.period_end,
         "statement_end_date": stmt.statement_end_date,

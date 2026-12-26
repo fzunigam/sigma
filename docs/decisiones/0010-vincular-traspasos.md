@@ -26,6 +26,10 @@ parecen sus dos mitades, ofrece juntarlos:
   netean a cero se reemplazan por un traspaso que también lo hace.
 - **Una tarjeta no puede ser origen** de un traspaso. El pago de tarjeta va de una cuenta de saldo
   a la tarjeta.
+- **Pagos de tarjeta sin pareja** (2026-12-26): al importar el estado de cuenta se proponen como
+  traspaso nuevo desde la cuenta que la persona elija, no como ingreso. Por eso también se comparan
+  con los traspasos vinculados que tienen un solo hash: un pago anotado a mano y ya reconocido en la
+  cartola de la cuenta se contaría dos veces.
 - **Deshacer:** *Separar* recrea los dos movimientos, por revisar y con sus hashes.
 
 ## Consecuencias
