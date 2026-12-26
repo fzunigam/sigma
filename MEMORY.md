@@ -64,6 +64,13 @@ entradas, reorganizar (agrupar, archivar lo viejo).
   Ojo: pywebview pone el WKWebView como content view recién al terminar la primera carga
   (evento `loaded`), así que lo que se agregue antes queda tapado.
 
+- 2026-12-26 — **Lo que lanza procesos en Windows se prueba en Windows de verdad, no con `Popen`
+  simulado.** La actualización pasaba los tests y nunca funcionó: `DETACHED_PROCESS` hace que
+  `powershell.exe` salga con código 0 sin correr el script. Sin un Windows a mano, sirve una rama
+  temporal con un workflow que instale `Sigma-Setup.exe`, abra el acceso directo, llame a la API
+  local (puerto con `psutil`) y cierre con `taskkill` sin `/F`. El puerto CDP de WebView2 por
+  variable de entorno no respondió. `pytest` en ese runner tarda ~5 min: es normal, no está colgado.
+
 ## Decisions
 <!-- Decisiones tomadas + el porqué, con fecha -->
 - 2026-12-26 — **Compras en cuotas: no priorizar ni volver a proponer**, porque no se usan.

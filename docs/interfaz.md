@@ -65,7 +65,9 @@ para etiquetas y notas al pie. No hay más.
 **El logo** es una Σ dibujada con contraste (diagonales gruesas, barras finas y remates cortos a
 la derecha), en color `--brand-mark` sobre un cuadrado redondeado en degradado grafito
 (`--brand-ink-top` → `--brand-ink-bottom`). El original es `assets/logo.svg`; de ahí salen
-`web/public/logo.png` (`make logo`) y el `.icns` (`make app`). Dentro de la app se dibuja con el
+`web/public/logo.png` (`make logo`), el `.icns` (`make app`) y el `.ico` de Windows
+(`scripts/windows_icon.py`). El dibujo lleva el margen transparente que pide macOS; en Windows los
+íconos llenan su cuadro, así que el `.ico` se recorta al cuadrado grafito. Dentro de la app se dibuja con el
 componente `Logo`, nunca con una imagen ni con la letra Σ de una fuente.
 
 | Color | Valor | Uso |

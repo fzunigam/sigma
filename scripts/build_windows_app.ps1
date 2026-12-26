@@ -33,8 +33,7 @@ if (-not (Test-Path (Join-Path $Static 'index.html'))) {
 
 Write-Host '==> 2/3  Icono'
 if (Test-Path $Logo) {
-    New-Item -ItemType Directory -Force -Path (Join-Path $Root 'build') | Out-Null
-    & $Python -c "from pathlib import Path; from PIL import Image; img = Image.open(Path('web/public/logo.png')).convert('RGBA'); img.save(Path('build/logo.ico'), format='ICO', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+    & $Python scripts/windows_icon.py $Logo (Join-Path $Root 'build\logo.ico')
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
     Write-Host '    logo.png no encontrado; se usará el icono por defecto.'

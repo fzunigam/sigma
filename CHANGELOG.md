@@ -5,6 +5,13 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+### Fixed
+- **La actualización desde la aplicación en Windows.** Sigma se cerraba y no se instalaba ni se volvía a
+  abrir. Las versiones anteriores traen la falla, así que en Windows hay que descargar `Sigma-Setup.exe`
+  **una última vez** e instalarlo encima; desde ahí se actualiza sola. Tus datos no se tocan.
+- **El ícono en Windows se veía más chico que los demás.** Ahora ocupa todo su espacio en la barra de
+  tareas, el escritorio y el menú Inicio, y se ve nítido con la pantalla al 125 % o 150 %.
+
 ## [2.5.0] - 2026-12-26
 
 ### Added
