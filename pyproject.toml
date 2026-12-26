@@ -54,6 +54,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = ["durable: use the real disk sync settings instead of the fast ones"]
 
 [tool.ruff]
 line-length = 100
