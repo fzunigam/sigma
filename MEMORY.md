@@ -30,6 +30,9 @@ entradas, reorganizar (agrupar, archivar lo viejo).
   plano.** `pdfplumber.extract_text()` usa `x_tolerance=3` por defecto y pega columnas separadas por
   `<= 3 pt` (como fecha y descripción en cartolas Santander generadas por Altiuz/iText). Un fixture
   con líneas de texto plano pasó todos los tests mientras fallaba con PDFs reales.
+- 2026-12-26 — **Antes de mergear un arreglo hecho con cartolas reales, cruzar el diff con los tokens
+  del PDF** (comercios, fechas, montos): se colaron en comentarios y fixtures. Y si `main` publicó
+  versión entretanto, revisar que el changelog no haya quedado dentro de la versión ya publicada.
 - 2026-12-26 — **Dependencia nueva de Python: abrir la app empaquetada antes del commit.** Los tests y
   CI no la ejecutan. `fpdf2` pasaba todo y `dist/Sigma.app` no arrancaba, porque importa `unittest`
   y `Sigma.spec` lo excluía.

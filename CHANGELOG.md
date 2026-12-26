@@ -5,6 +5,8 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-26
+
 ### Fixed
 - **Importación de estados de cuenta PDF de Tarjeta de Crédito Santander.** Ahora lee correctamente
   todas las páginas (incluidas las tarjetas Worldmember), separa bien la fecha de la descripción,
