@@ -195,6 +195,10 @@ export function Movimientos({
                 bulk.mutate({ ids: batch, review_status: 'confirmed' });
                 setChecked(new Set());
               }}
+              onClaim={() => {
+                bulk.mutate({ ids: batch, to_claim: true });
+                setChecked(new Set());
+              }}
               onCategory={(category_id) => {
                 bulk.mutate({ ids: batch, category_id });
                 setChecked(new Set());
@@ -221,6 +225,7 @@ export function Movimientos({
             accounts={accounts}
             categories={categories}
             onConfirmOnly={() => bulk.mutate({ ids: [selected.id], review_status: 'confirmed' })}
+            onClaim={(to_claim) => bulk.mutate({ ids: [selected.id], to_claim })}
             onAdvance={advance}
             onDeleted={afterDelete}
             onManageCategories={onManageCategories}

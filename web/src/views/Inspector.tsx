@@ -5,6 +5,7 @@ import { Button } from '../components/Button';
 import { Money } from '../components/Money';
 import { InspectorExtras } from './InspectorExtras';
 import { InspectorFields, type Edits } from './InspectorFields';
+import { InspectorRendir } from './InspectorRendir';
 import { InspectorRuleCard } from './InspectorRuleCard';
 import { api, ApiError } from '../lib/api';
 import { invalidateMoney } from '../lib/queries';
@@ -17,6 +18,8 @@ interface Props {
   categories: Category[];
   /** Confirm with nothing to save first: handled optimistically by the list. */
   onConfirmOnly: () => void;
+  /** Mark or unmark to be paid back; also optimistic. */
+  onClaim: (toClaim: boolean) => void;
   /** After confirming, move to the next row waiting for review. */
   onAdvance: () => void;
   onDeleted: () => void;
@@ -37,6 +40,7 @@ export function Inspector({
   accounts,
   categories,
   onConfirmOnly,
+  onClaim,
   onAdvance,
   onDeleted,
   onManageCategories,
@@ -226,6 +230,8 @@ export function Inspector({
             description={get('description')}
           />
         )}
+
+        {!isTransfer && <InspectorRendir item={item} onChange={onClaim} />}
 
         <InspectorFields
           item={item}

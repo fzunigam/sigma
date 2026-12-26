@@ -23,6 +23,7 @@ from sigma.db.errors import DatabaseFileError, NotFound, SigmaError, ValidationE
 from sigma.routers import (
     accounts,
     categories,
+    claims,
     database,
     imports,
     matching,
@@ -57,6 +58,7 @@ for module in (
     categories,
     movements,
     reconciliations,
+    claims,
     reports,
     preferences,
     rules,

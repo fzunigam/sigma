@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { ArrowRight, Check, Minus, Plus } from 'lucide-react';
+import { ArrowRight, Check, Minus, Plus, ReceiptText } from 'lucide-react';
 import type { Activity } from '../lib/types';
-import { activityLabel, shortDate } from '../lib/format';
+import { activityLabel, claimedLabel, shortDate } from '../lib/format';
 import { CategoryLabel } from './CategoryDot';
 import { Money } from './Money';
 
@@ -16,6 +16,8 @@ interface Props {
   fresh?: boolean;
   /** Show the date in the row; lists grouped by day already say it in the header. */
   showDate?: boolean;
+  /** In a list of claims: the receipt mark is implied and the description needs the account's room. */
+  claimList?: boolean;
   tabIndex?: number;
   onOpen: (item: Activity) => void;
   /** Present only in lists that allow selecting several rows. */
@@ -37,6 +39,7 @@ export function ActivityRow({
   selecting = false,
   fresh = false,
   showDate = false,
+  claimList = false,
   tabIndex = -1,
   onOpen,
   onToggleCheck,
@@ -95,6 +98,16 @@ export function ActivityRow({
             className="shrink-0 size-1.5 rounded-full bg-caution"
           />
         )}
+        {!claimList && (item.to_claim === 1 || item.claim_id) && (
+          <span
+            title={item.claim_id ? claimedLabel(item) : 'Por rendir'}
+            role="img"
+            aria-label={item.claim_id ? claimedLabel(item) : 'Por rendir'}
+            className={`shrink-0 ${item.claim_id ? 'text-text-subtle' : 'text-accent'}`}
+          >
+            <ReceiptText size={13} />
+          </span>
+        )}
       </div>
 
       {!isTransfer && (
@@ -106,7 +119,10 @@ export function ActivityRow({
       )}
       {isTransfer && <span className="hidden @lg:block w-36 shrink-0" />}
 
-      <span className="hidden @2xl:flex items-center gap-1 w-40 shrink-0 text-label text-text-subtle">
+      <span
+        className={`hidden items-center gap-1 w-40 shrink-0 text-label text-text-subtle
+          ${claimList ? '' : '@2xl:flex'}`}
+      >
         <span className="truncate">{item.account_name}</span>
         {item.to_account_name && (
           <>

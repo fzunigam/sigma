@@ -26,6 +26,7 @@ export const keys = {
   reconciliations: ['reconciliations'] as const,
   suggestions: ['suggestions'] as const,
   recurring: ['recurring'] as const,
+  claims: ['claims'] as const,
 };
 
 /** Money moved: the numbers, the lists, the reports and the closes may all be stale. */
@@ -38,6 +39,7 @@ export function invalidateMoney(client: QueryClient): void {
     keys.reconciliations,
     keys.suggestions,
     keys.recurring,
+    keys.claims,
   ]) {
     void client.invalidateQueries({ queryKey });
   }
@@ -164,6 +166,17 @@ export function useReconciliationMovements(id: string | null) {
     queryKey: [...keys.reconciliations, 'movements', id],
     queryFn: () => api.reconciliationMovements(id!),
     enabled: id !== null,
+  });
+}
+
+export function useClaims() {
+  return useQuery({ queryKey: [...keys.claims, 'list'], queryFn: () => api.claims() });
+}
+
+export function useClaimMovements(id: string) {
+  return useQuery({
+    queryKey: [...keys.claims, 'movements', id],
+    queryFn: () => api.claimMovements(id),
   });
 }
 

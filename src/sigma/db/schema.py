@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sigma.db.connection import connect, now, transaction
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 SCHEMA = """
 CREATE TABLE accounts (
@@ -34,6 +34,16 @@ CREATE TABLE reconciliations (
     calculated_balance INTEGER,
     difference         INTEGER,
     notes              TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE claims (
+    id             TEXT PRIMARY KEY,
+    name           TEXT NOT NULL DEFAULT '',
+    total          INTEGER NOT NULL,
+    movement_count INTEGER NOT NULL,
+    date           TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    deleted_at     TEXT
 );
 
 CREATE TABLE categories (
@@ -94,7 +104,9 @@ CREATE TABLE movements (
     review_status     TEXT NOT NULL DEFAULT 'confirmed'
                       CHECK (review_status IN ('to_review', 'confirmed')),
     import_batch_id   TEXT REFERENCES import_batches(id),
-    import_hash       TEXT
+    import_hash       TEXT,
+    to_claim          INTEGER NOT NULL DEFAULT 0,
+    claim_id          TEXT REFERENCES claims(id)
 );
 
 CREATE TABLE transfers (
@@ -142,6 +154,7 @@ CREATE INDEX idx_movements_import_batch ON movements(import_batch_id);
 CREATE INDEX idx_transfers_import_batch ON transfers(import_batch_id);
 CREATE INDEX idx_reconciliations_account ON reconciliations(account_id, date);
 CREATE INDEX idx_movements_reconciliation ON movements(reconciliation_id);
+CREATE INDEX idx_movements_claim ON movements(claim_id);
 """
 
 # A sober starting set, offered only to brand-new files. Colours are tokens of
@@ -388,6 +401,32 @@ def _upgrade_to_8(conn: sqlite3.Connection) -> None:
     )
 
 
+def _upgrade_to_9(conn: sqlite3.Connection) -> None:
+    """Claims: movements marked to be paid back, closed apart from reconciliation.
+
+    Nothing is marked for existing rows. The 1.x mark became "to review" in
+    version 5, and the two can no longer be told apart.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS claims (
+            id             TEXT PRIMARY KEY,
+            name           TEXT NOT NULL DEFAULT '',
+            total          INTEGER NOT NULL,
+            movement_count INTEGER NOT NULL,
+            date           TEXT NOT NULL,
+            created_at     TEXT NOT NULL,
+            deleted_at     TEXT
+        )
+        """
+    )
+    _add_column(conn, "movements", "to_claim", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "movements", "claim_id", "TEXT REFERENCES claims(id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_movements_claim ON movements(claim_id)")
+
+
 # One entry per version, holding the statements that take the file from the
 # previous version to that one. They run in order inside a single transaction.
 Step = str | Callable[[sqlite3.Connection], None]
@@ -437,6 +476,8 @@ UPGRADES: dict[int, tuple[Step, ...]] = {
     7: (_upgrade_to_7,),
     # Linked transfers (second import hash) and recurring-expense verdicts.
     8: (_upgrade_to_8,),
+    # Claims: movements marked to be paid back.
+    9: (_upgrade_to_9,),
 }
 
 

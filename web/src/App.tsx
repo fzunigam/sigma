@@ -11,6 +11,7 @@ import { Conciliar } from './views/Conciliar';
 import { Cuentas } from './views/Cuentas';
 import { Reportes } from './views/Reportes';
 import { Importar } from './views/Importar';
+import { Rendiciones } from './views/Rendiciones';
 import { Reglas } from './views/Reglas';
 import { Ajustes } from './views/Ajustes';
 import { Recurrentes } from './views/Recurrentes';
@@ -138,6 +139,7 @@ export default function App() {
         onSelectAccount={(id) => goToMovements({ account_id: id })}
         onNewAccount={() => setOverlay({ type: 'account' })}
         toReview={summary.to_review}
+        toClaim={summary.to_claim}
         database={database}
         theme={database.theme}
         onToggleTheme={toggleTheme}
@@ -194,6 +196,14 @@ export default function App() {
               accounts={summary.accounts}
               notify={notify}
               onGoToMovements={goToMovements}
+            />
+          )}
+          {view === 'rendiciones' && (
+            <Rendiciones
+              categories={categories}
+              notify={notify}
+              onEdit={(item) => setOverlay({ type: 'edit', item })}
+              onGoToMovements={() => goToMovements({})}
             />
           )}
           {view === 'importar' && (

@@ -95,7 +95,12 @@ movements(
     reconciliation_id → reconciliations NULL,
     import_batch_id → import_batches NULL,
     import_hash,
+    to_claim INT DEFAULT 0, claim_id → claims NULL,
     created_at, deleted_at)
+
+claims(
+    id TEXT PK, name DEFAULT '', total INT, movement_count INT,
+    date, created_at, deleted_at)
 
 transfers(
     id TEXT PK, from_account → accounts, to_account → accounts,
@@ -160,6 +165,13 @@ El saldo de una cuenta *a una fecha* no se guarda: se reconstruye restando del s
 movimientos y traspasos hicieron después. Los reportes de patrimonio mes a mes usan la misma
 aritmética.
 
+### Rendiciones
+
+`to_claim = 1` es un movimiento marcado «por rendir». Al rendir, todos los marcados pasan a
+`to_claim = 0` con el `claim_id` de la rendición nueva, cuyo `total` es gastos menos ingresos. Deshacer
+una rendición la marca con `deleted_at` y revierte ese paso. Nada de esto toca saldos,
+`review_status` ni `reconciliation_id`. Ver [0012](decisiones/0012-rendiciones.md).
+
 ### Fechas
 
 `date` es el día del movimiento, en formato `YYYY-MM-DD`; es lo que ordena y filtra la interfaz.
@@ -189,8 +201,9 @@ abrirlo con código antiguo perdería lo que esa versión agregó.
 | 6 | Sigma 2.0 Fase 2: tablas `import_batches` y `rules`; `import_batch_id` e `import_hash` (con índice único parcial sobre filas activas) en `movements` y `transfers`; `accounts.institution` para autodetectar cuentas al importar |
 | 7 | Sigma 2.0 Fase 3: `reconciliations.account_id`, `statement_balance`, `calculated_balance`, `difference` y `notes`, todas opcionales para no tocar las conciliaciones 1.x; índices sobre `reconciliations(account_id, date)` y `movements(reconciliation_id)`. Idempotente |
 | 8 | Sigma 2.0 Fase 4: `transfers.secondary_import_hash` (índice único parcial) y `transfers.linked`; tabla `recurring_marks`. Idempotente |
+| 9 | Rendiciones: tabla `claims`; `movements.to_claim` y `claim_id`. No marca ningún movimiento existente. Idempotente |
 
-Los pasos 5 a 8 son idempotentes: revisan si cada columna u objeto ya existe antes de crearlo.
+Los pasos 5 a 9 son idempotentes: revisan si cada columna u objeto ya existe antes de crearlo.
 
 ### Traspasos vinculados
 

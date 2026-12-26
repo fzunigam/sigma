@@ -6,6 +6,7 @@ import type {
   Category,
   CategoryColor,
   CategoryKind,
+  Claim,
   CsvMapping,
   DatabaseStatus,
   ImportBatch,
@@ -96,6 +97,7 @@ export const api = {
     category_id?: string | null;
     notes?: string;
     review_status?: ReviewStatus;
+    to_claim?: boolean;
   }) => post<Activity>('/api/movements', payload),
   updateMovement: (id: string, payload: MovementEdit) =>
     patch<Activity>(`/api/movements/${id}`, payload),
@@ -108,6 +110,7 @@ export const api = {
     ids: string[];
     review_status?: ReviewStatus;
     category_id?: string | null;
+    to_claim?: boolean;
   }) => post<{ updated: number }>('/api/movements/bulk', payload),
   deleteMovement: (id: string) => remove(`/api/movements/${id}`),
 
@@ -155,6 +158,12 @@ export const api = {
   }) => post<Reconciliation>('/api/reconciliations', payload),
   reconciliationMovements: (id: string) =>
     request<Activity[]>(`/api/reconciliations/${id}/movements`),
+
+  // Claims
+  claims: () => request<Claim[]>('/api/claims'),
+  createClaim: (name: string) => post<Claim>('/api/claims', { name }),
+  claimMovements: (id: string) => request<Activity[]>(`/api/claims/${id}/movements`),
+  undoClaim: (id: string) => remove(`/api/claims/${id}`),
 
   // Reports
   reportOverview: (range: ReportRange, account_id?: string) =>

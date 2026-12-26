@@ -91,7 +91,8 @@ def find_matching_movements(
         rows = conn.execute(
             "SELECT m.id, m.kind, m.amount, m.description, m.raw_description,"
             " m.account_id, a.name AS account_name, m.date,"
-            " m.category_id, c.name AS category_name, m.review_status"
+            " m.category_id, c.name AS category_name, m.review_status,"
+            " m.to_claim, m.claim_id"
             " FROM movements m"
             " JOIN accounts a ON a.id = m.account_id"
             " LEFT JOIN categories c ON c.id = m.category_id"
@@ -144,6 +145,8 @@ def apply_rule_retroactively(db_path: Path, rule_id: str) -> dict[str, int]:
             if target_acc is not None:
                 if mov["account_id"] == target_acc["id"]:
                     continue
+                if mov["to_claim"] or mov["claim_id"]:
+                    continue  # it is to be paid back: turning it into a transfer would lose it
                 src_row = conn.execute(
                     "SELECT id, kind FROM accounts WHERE id = ?", (mov["account_id"],)
                 ).fetchone()

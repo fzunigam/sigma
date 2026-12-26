@@ -68,6 +68,12 @@ export function shortDate(iso: string): string {
   return year === new Date().getFullYear() ? label : `${label} ${year}`;
 }
 
+/** `Rendido el 24 jul en «Viaje»`: which claim took a movement. */
+export function claimedLabel(item: { claim_name: string | null; claim_date: string | null }): string {
+  const day = item.claim_date ? ` el ${shortDate(item.claim_date)}` : '';
+  return `Rendido${day}${item.claim_name ? ` en «${item.claim_name}»` : ''}`;
+}
+
 /** `2026-07` → `julio 2026` */
 export function monthLabel(period: string): string {
   const [year, month] = period.split('-').map(Number);

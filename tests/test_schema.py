@@ -474,7 +474,7 @@ def seed_v4_rows(path: Path) -> None:
 def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
     from sigma.db import categories
 
-    assert schema.schema_version(db) == SCHEMA_VERSION == 8
+    assert schema.schema_version(db) == SCHEMA_VERSION == 9
     names = [c["name"] for c in categories.list_categories(db)]
     assert "Supermercado" in names and "Sueldo" in names
 
@@ -778,7 +778,7 @@ def test_upgrading_a_v7_file_adds_the_second_hash_and_the_verdicts(tmp_path: Pat
     make_version_7_database(path)
     assert schema.schema_version(path) == 7
 
-    assert schema.upgrade_database(path) == 8
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
 
     with transaction(path) as conn:
         columns = {r["name"] for r in conn.execute("PRAGMA table_info(transfers)")}
@@ -826,3 +826,41 @@ def test_a_secondary_import_hash_is_unique_among_live_transfers(db: Path):
             conn.execute("UPDATE transfers SET secondary_import_hash = 'hash-x' WHERE id = 't2'")
         conn.execute("UPDATE transfers SET deleted_at = 'ts' WHERE id = 't1'")
         conn.execute("UPDATE transfers SET secondary_import_hash = 'hash-x' WHERE id = 't2'")
+
+
+# --- Version 9: claims ---------------------------------------------------------
+
+
+def make_version_8_database(path: Path) -> None:
+    create_database(path)
+    with transaction(path) as conn:
+        conn.execute("DROP INDEX idx_movements_claim")
+        conn.execute("ALTER TABLE movements DROP COLUMN claim_id")
+        conn.execute("ALTER TABLE movements DROP COLUMN to_claim")
+        conn.execute("DROP TABLE claims")
+        conn.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
+
+
+def test_upgrading_a_v8_file_adds_claims_and_marks_nothing(tmp_path: Path):
+    path = tmp_path / "v8.db"
+    make_version_8_database(path)
+    with transaction(path) as conn:
+        conn.execute(
+            "INSERT INTO accounts (id, name, kind, balance, created_at)"
+            " VALUES ('wallet', 'Efectivo', 'debit', 40000, 'ts')"
+        )
+        conn.execute(
+            "INSERT INTO movements (id, kind, amount, description, account_id, date, pending,"
+            " review_status, created_at)"
+            " VALUES ('m1', 'expense', 1000, 'Café', 'wallet', '2026-12-01', 1, 'to_review', 'ts')"
+        )
+
+    assert schema.upgrade_database(path) == SCHEMA_VERSION
+
+    [row] = movements.list_activity(path)
+    assert (row["to_claim"], row["claim_id"], row["review_status"]) == (0, None, "to_review")
+    assert accounts.get_account(path, "wallet")["balance"] == 40_000
+    with transaction(path) as conn:
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        conn.execute("UPDATE meta SET value = '8' WHERE key = 'schema_version'")
+    assert schema.upgrade_database(path) == SCHEMA_VERSION  # running it twice is harmless

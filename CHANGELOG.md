@@ -5,6 +5,16 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+### Added
+- **Rendiciones.** Vuelve la opción de marcar gastos e ingresos para pedir que te los devuelvan.
+  Marca *Por rendir* al registrar, desde el detalle de un movimiento o en varios a la vez; en
+  *Rendiciones* (`⌘8`) ves el total a pedir y lo cierras con *Rendir*. Cada rendición queda guardada
+  con sus movimientos y se puede deshacer. No tiene relación con conciliar.
+
+### Changed
+- Al editar un movimiento desde Resumen o Conciliar, la casilla «Incluir en la conciliación» ahora
+  se llama «Por revisar», que es lo que hacía.
+
 ## [2.1.2] - 2026-12-26
 
 ### Changed

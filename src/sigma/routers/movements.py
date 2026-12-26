@@ -28,6 +28,7 @@ class MovementCreate(BaseModel):
     category_id: str | None = None
     notes: str = Field(default="", max_length=2000)
     review_status: str | None = Field(default=None, pattern=REVIEW)
+    to_claim: bool = False
 
 
 class MovementUpdate(BaseModel):
@@ -42,6 +43,7 @@ class MovementUpdate(BaseModel):
     category_id: str | None = None
     notes: str | None = Field(default=None, max_length=2000)
     review_status: str | None = Field(default=None, pattern=REVIEW)
+    to_claim: bool | None = None
 
 
 class ReviewPayload(BaseModel):
@@ -49,11 +51,12 @@ class ReviewPayload(BaseModel):
 
 
 class BulkPayload(BaseModel):
-    """Confirm and/or categorise several rows. ``category_id: null`` clears it."""
+    """Confirm, categorise and/or mark to claim several rows. ``category_id: null`` clears it."""
 
     ids: list[str] = Field(..., min_length=1, max_length=500)
     review_status: str | None = Field(default=None, pattern=REVIEW)
     category_id: str | None = None
+    to_claim: bool | None = None
 
 
 class TransferCreate(BaseModel):
@@ -89,6 +92,8 @@ def list_movements(
     uncategorized: bool = False,
     review_status: str | None = None,
     reconciliation_id: str | None = None,
+    to_claim: bool = False,
+    claim_id: str | None = None,
     sort: str = "date_desc",
 ) -> list[dict[str, Any]]:
     return movements.list_activity(
@@ -104,6 +109,8 @@ def list_movements(
         uncategorized=uncategorized,
         review_status=review_status,
         reconciliation_id=reconciliation_id,
+        to_claim=to_claim,
+        claim_id=claim_id,
         sort=sort,
     )
 
@@ -144,13 +151,17 @@ def create_movement(payload: MovementCreate) -> dict[str, Any]:
         category_id=payload.category_id,
         notes=payload.notes,
         review_status=payload.review_status,
+        to_claim=payload.to_claim,
     )
 
 
 @router.post("/api/movements/bulk")
 def bulk_update(payload: BulkPayload) -> dict[str, int]:
-    """Confirm or assign a category to a whole selection, all or nothing."""
-    changes: dict[str, Any] = {"review_status": payload.review_status}
+    """Confirm, categorise or mark to claim a whole selection, all or nothing."""
+    changes: dict[str, Any] = {
+        "review_status": payload.review_status,
+        "to_claim": payload.to_claim,
+    }
     if "category_id" in payload.model_fields_set:
         changes["category_id"] = payload.category_id
     updated = movements.bulk_update(database.require_current(), payload.ids, **changes)

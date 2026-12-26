@@ -4,7 +4,7 @@ import { Button } from '../components/Button';
 import { Modal } from '../components/Modal';
 import { AmountInput, Checkbox, DateInput, Field, Input, Segmented, Select } from '../components/Field';
 import { api, ApiError } from '../lib/api';
-import { todayIso } from '../lib/format';
+import { claimedLabel, todayIso } from '../lib/format';
 import type { Account, Activity, MovementKind } from '../lib/types';
 
 interface Props {
@@ -33,6 +33,7 @@ export function EditarMovimiento({ item, accounts, onClose, onDone }: Props) {
   const [target, setTarget] = useState(item.to_account_id ?? '');
   const [date, setDate] = useState(item.date);
   const [pending, setPending] = useState(item.pending === 1);
+  const [toClaim, setToClaim] = useState(item.to_claim === 1);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -76,6 +77,7 @@ export function EditarMovimiento({ item, accounts, onClose, onDone }: Props) {
           account_id: account,
           date,
           ...(reconciled ? {} : { pending }),
+          ...(item.claim_id ? {} : { to_claim: toClaim }),
         });
       }
       onDone('Movimiento actualizado.');
@@ -187,14 +189,21 @@ export function EditarMovimiento({ item, accounts, onClose, onDone }: Props) {
         </Field>
 
         {!isTransfer &&
+          (item.claim_id ? (
+            <p className="text-label text-text-subtle">{claimedLabel(item)}.</p>
+          ) : (
+            <Checkbox id="editar-rendir" label="Por rendir" checked={toClaim} onChange={setToClaim} />
+          ))}
+
+        {!isTransfer &&
           (reconciled ? (
             <p className="text-label text-text-subtle">
-              Ya fue conciliado, así que no vuelve a quedar pendiente.
+              Ya fue conciliado, así que no vuelve a revisión.
             </p>
           ) : (
             <Checkbox
               id="editar-incluir"
-              label="Incluir en la conciliación"
+              label="Por revisar"
               checked={pending}
               onChange={setPending}
             />

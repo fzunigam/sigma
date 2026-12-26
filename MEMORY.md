@@ -20,6 +20,9 @@ entradas, reorganizar (agrupar, archivar lo viejo).
 
 ## Corrections
 <!-- Errores que ya me corrigieron. No repetirlos. -->
+- 2026-12-26 — **Rendir no es conciliar.** Rendir es marcar gastos e ingresos para pedir su
+  devolución en otro lado, y para el usuario es una función fundamental. Se perdió en 2.0 por
+  confundirla con la conciliación; no fusionarla ni retirarla (`docs/decisiones/0012-rendiciones.md`).
 
 ## Patterns
 <!-- Patrones técnicos y de trabajo que se repiten -->
