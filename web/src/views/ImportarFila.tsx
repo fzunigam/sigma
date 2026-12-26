@@ -9,18 +9,20 @@ const STATUS_META: Record<ImportRowStatus, { label: string; tone: string }> = {
   rule_matched: { label: 'Regla aplicada', tone: 'bg-accent-soft text-accent' },
   manual_duplicate: { label: 'Posible duplicado', tone: 'bg-caution/15 text-caution' },
   duplicate: { label: 'Ya importado', tone: 'bg-surface-hover text-text-subtle' },
-  card_payment: { label: 'Pago de tarjeta', tone: 'bg-caution/15 text-caution' },
+  card_payment: { label: 'Pago de tarjeta', tone: 'bg-accent-soft text-accent' },
   transfer_match: { label: 'Traspaso entre cuentas', tone: 'bg-accent-soft text-accent' },
 };
 
 interface Props {
   row: ImportPreviewRow;
   action: ImportRowAction;
+  /** The other account, when the row is a transfer between the person's own accounts. */
+  transferName: string | null;
   onAction: (action: ImportRowAction) => void;
 }
 
 /** One line of the statement and what will be done with it. */
-export function ImportarFila({ row, action, onAction }: Props) {
+export function ImportarFila({ row, action, transferName, onAction }: Props) {
   const match = row.transfer_match;
   const badge =
     match?.confidence === 'possible'
@@ -50,9 +52,9 @@ export function ImportarFila({ row, action, onAction }: Props) {
               <CategoryDot color={row.category_color} size={7} /> {row.category_name}
             </span>
           )}
-          {row.transfer_account_name && (
+          {transferName && action === 'import' && (
             <span className="inline-flex items-center gap-1 text-label text-text-muted shrink-0">
-              <ArrowRight size={11} /> Traspaso a {row.transfer_account_name}
+              <ArrowRight size={11} /> Traspaso {row.kind === 'income' ? 'desde' : 'a'} {transferName}
             </span>
           )}
         </div>
@@ -89,7 +91,9 @@ export function ImportarFila({ row, action, onAction }: Props) {
         className="h-7 w-52 px-2 rounded-[7px] bg-field border border-field-line text-label text-text
           focus:border-accent focus:outline-none shrink-0"
       >
-        <option value="import">Importar</option>
+        <option value="import">
+          {row.status === 'card_payment' && transferName ? 'Registrar como traspaso' : 'Importar'}
+        </option>
         <option value="skip">Omitir</option>
         {row.manual_match && <option value="link_manual">Vincular manual</option>}
         {match && (

@@ -5,6 +5,14 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-26
+
+### Changed
+- **Los pagos de la tarjeta se importan como traspasos.** Al importar el estado de cuenta, cada
+  *Monto cancelado* se propone como traspaso hacia la tarjeta en vez de omitirse. Eliges una sola vez
+  desde qué cuenta pagaste y Sigma la recuerda para la próxima. Si el pago ya estaba registrado, lo
+  vincula o lo omite para no contarlo dos veces.
+
 ## [2.3.1] - 2026-12-26
 
 ### Fixed

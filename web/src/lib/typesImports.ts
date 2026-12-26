@@ -138,6 +138,8 @@ export interface ImportPreview {
   source_label: string;
   filename: string;
   suggested_account_id: string | null;
+  /** Account the card is usually paid from; null when there is no telling. */
+  payment_account_id: string | null;
   period_start: string | null;
   period_end: string | null;
   statement_end_date: string | null;

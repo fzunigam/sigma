@@ -6,8 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sigma.api import app
-from sigma.db import accounts, categories, movements, rules
+from sigma.db import accounts, categories, movements, rules, transfers
 from sigma.db import imports as imports_db
+from sigma.db.connection import connect
 from sigma.db.errors import ValidationError
 from sigma.services.importer import parse_statement
 from sigma.services.importer import service as import_service
@@ -324,6 +325,122 @@ def test_import_preview_commit_dedup_manual_match_rules_and_undo(db: Path):
     assert accounts.get_account(db, "tc")["balance"] == tc_before
     assert movements.get_movement(db, manual["id"])["amount"] == 93_000
     assert imports_db.list_batches(db) == []
+
+
+def _commit(db: Path, preview: dict, account_id: str) -> dict:
+    keys = (
+        "date", "kind", "amount", "raw_description", "description", "action",
+        "category_id", "transfer_account_id", "auto_confirm",
+    )
+    rows = [
+        {key: row[key] for key in keys}
+        | {
+            "counterpart_type": (row["transfer_match"] or {}).get("type"),
+            "counterpart_id": (row["transfer_match"] or {}).get("id"),
+        }
+        for row in preview["rows"]
+    ]
+    return import_service.commit_import(
+        db, account_id=account_id, source=preview["source"], filename="x.pdf", rows=rows
+    )
+
+
+def _payment(preview: dict) -> dict:
+    return next(r for r in preview["rows"] if r["is_card_payment"])
+
+
+@pytest.fixture
+def card_db(db: Path) -> Path:
+    accounts.create_account(db, "cta", "Santander Corriente", "debit", balance=1_000_000)
+    accounts.create_account(db, "rut", "CuentaRUT", "debit", balance=1_000_000)
+    accounts.create_account(db, "tc", "Worldmember", "credit", credit_limit=1_000_000)
+    return db
+
+
+def test_card_payments_are_proposed_as_transfers_and_can_be_undone(card_db: Path):
+    pdf = build_santander_tc_realistic_pdf()
+    preview = import_service.preview_import(card_db, pdf, "x.pdf")
+    payment = _payment(preview)
+    assert preview["payment_account_id"] == "cta"
+    assert (payment["status"], payment["action"]) == ("card_payment", "import")
+    assert payment["transfer_account_id"] == "cta"
+
+    batch = _commit(card_db, preview, "tc")
+    assert batch["imported_count"] == 10
+    # 215.180 in purchases minus the 200.000 payment, which left the checking account.
+    assert accounts.get_account(card_db, "tc")["balance"] == 15_180
+    assert accounts.get_account(card_db, "cta")["balance"] == 800_000
+
+    again = import_service.preview_import(card_db, pdf, "x.pdf")
+    assert again["counts"]["duplicate"] == 10
+
+    assert imports_db.undo_batch(card_db, batch["id"])["removed_transfers"] == 1
+    assert accounts.get_account(card_db, "tc")["balance"] == 0
+    assert accounts.get_account(card_db, "cta")["balance"] == 1_000_000
+
+
+def test_payer_is_the_last_account_used_and_unknown_when_ambiguous(card_db: Path):
+    pdf = build_santander_tc_realistic_pdf()
+    transfers.create_transfer(card_db, "rut", "cta", 1_000)
+    movements.create_movement(card_db, "expense", 50_000, "Compra", "tc")
+    transfers.create_transfer(card_db, "rut", "tc", 5_000, date="2026-10-01")
+    assert import_service.preview_import(card_db, pdf, "x.pdf")["payment_account_id"] == "rut"
+
+    accounts.create_account(card_db, "otra", "Otra tarjeta", "credit", credit_limit=1_000_000)
+    accounts.update_account(card_db, "cta", name="Corriente")
+    preview = import_service.preview_import(card_db, pdf, "x.pdf", account_id="otra")
+    assert preview["payment_account_id"] is None
+    assert _payment(preview)["action"] == "skip"
+
+
+def test_payment_rule_naming_an_account_wins_over_the_suggested_payer(card_db: Path):
+    rules.create_rule(
+        card_db, name="Pago", match_value="MONTO CANCELADO", set_transfer_account_id="rut"
+    )
+    preview = import_service.preview_import(card_db, build_santander_tc_realistic_pdf(), "x.pdf")
+    assert preview["payment_account_id"] == "cta"
+    assert _payment(preview)["transfer_account_id"] == "rut"
+
+
+def test_payment_already_entered_by_hand_is_not_added_again(card_db: Path):
+    movements.create_movement(
+        card_db, "income", 200_000, "Pago", "tc", date="2026-11-26"
+    )
+    preview = import_service.preview_import(card_db, build_santander_tc_realistic_pdf(), "x.pdf")
+    assert _payment(preview)["status"] == "manual_duplicate"
+    assert _payment(preview)["action"] == "skip"
+
+
+def test_payment_noted_by_hand_and_seen_in_the_account_statement_counts_once(card_db: Path):
+    """Manual transfer -> linked from the checking statement -> card statement arrives last."""
+    movements.create_movement(card_db, "expense", 300_000, "Compra", "tc", date="2026-11-01")
+    transfers.create_transfer(card_db, "cta", "tc", 200_000, date="2026-11-26")
+    xlsx = build_santander_cta_cte_xlsx(
+        rows=[("26/11", "WEB", "PAGO TARJETA", "1", 200_000, None, 800_000)],
+        include_commissions_summary=False,
+    )
+    # The fixture's statement year is fixed, so place the row on the payment's date.
+    account_side = import_service.preview_import(card_db, xlsx, "c.xlsx", account_id="cta")
+    account_side["rows"][0]["date"] = "2026-11-26"
+    manual = transfers_of(card_db)[0]
+    account_side["rows"][0].update(
+        action="link_transfer", transfer_match={"type": "transfer", "id": manual}
+    )
+    _commit(card_db, account_side, "cta")
+
+    pdf = build_santander_tc_realistic_pdf()
+    preview = import_service.preview_import(card_db, pdf, "x.pdf")
+    assert _payment(preview)["action"] == "link_transfer"
+    _commit(card_db, preview, "tc")
+    assert transfers_of(card_db) == [manual]
+    assert accounts.get_account(card_db, "cta")["balance"] == 800_000
+    assert import_service.preview_import(card_db, pdf, "x.pdf")["counts"]["duplicate"] == 10
+
+
+def transfers_of(db: Path) -> list[str]:
+    with connect(db) as conn:
+        rows = conn.execute("SELECT id FROM transfers WHERE deleted_at IS NULL").fetchall()
+    return [row["id"] for row in rows]
 
 
 def test_identical_same_day_purchases_get_distinct_hashes(db: Path):
