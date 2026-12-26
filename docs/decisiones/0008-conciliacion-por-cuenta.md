@@ -37,7 +37,7 @@ y se prefiere buscarlo. La diferencia queda anotada en el cierre y se ve en el h
 
 En los datos (`SCHEMA_VERSION` 7): `reconciliations` suma `account_id`, `statement_balance`,
 `calculated_balance`, `difference` y `notes`. Las conciliaciones de 1.x quedan intactas, con esas
-columnas vacías, y se siguen listando como «Global (Sigma 1.x)».
+columnas vacías (desde la versión 10 del esquema son rendiciones, ver [0012](0012-rendiciones.md)).
 
 ## Consecuencias
 

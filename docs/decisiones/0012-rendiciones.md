@@ -30,11 +30,14 @@ Son tres preguntas distintas:
   un movimiento. **Deshacer** la elimina y devuelve sus movimientos a «por rendir».
 - Un movimiento por rendir o rendido no se convierte en traspaso: ni las sugerencias, ni una
   importación, ni una regla lo tocan, porque se perdería de la rendición.
+- **Exportar a PDF** (`services/claim_pdf.py`, con `fpdf2`): nombre, fecha, detalle y total. Deja
+  fuera cuentas, categorías y notas, porque lo lee otra persona. Si un movimiento se corrigió después
+  de rendir y las líneas ya no suman el total, no se exporta: pide deshacer y volver a rendir.
 
 ## Consecuencias
 
 - `SCHEMA_VERSION` sube a 9. Al actualizar no se marca nada: lo que en 1.x estaba marcado ya se
   mezcló con «por revisar» en la versión 5 y no hay cómo distinguirlo.
-- Las conciliaciones globales de 1.x siguen en el historial de Conciliar. Pudieron usarse para
-  rendir o para cuadrar, y Sigma no puede saber cuál.
+- Las conciliaciones globales de 1.x eran rendiciones con otro nombre: la versión 10 las mueve al
+  historial de Rendiciones con sus movimientos, que quedan libres para conciliarse con el banco.
 - No se registra si la devolución llegó. Si hiciera falta, es un estado más en `claims`.

@@ -190,7 +190,7 @@ Cuentas y en el asistente) abre cada uno para ver qué movimientos selló.
 A la izquierda, los movimientos marcados **Por rendir** de todas las cuentas y meses; la equis quita la
 marca. A la derecha, el **total a pedir** (gastos menos ingresos, neutro: es un total, no un flujo), un
 nombre opcional y **Rendir**. Abajo, las rendiciones hechas; cada una abre sus movimientos y ofrece
-*Deshacer rendición*. La marca se pone en el registro rápido, en el inspector o en lote. En las filas
+*Exportar PDF* y *Deshacer rendición*. La marca se pone en el registro rápido, en el inspector o en lote. En las filas
 es un recibo: en acento si está por rendir, tenue si ya se rindió.
 
 ## Componentes

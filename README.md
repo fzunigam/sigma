@@ -111,7 +111,7 @@ historial y siempre puedes abrirlo para ver qué movimientos selló.
 **Rendiciones** es para la plata que pagaste tú y otro te tiene que devolver. Marcas *Por rendir* en
 los gastos que correspondan (y en los ingresos, si te dieron un anticipo: se descuentan), y en
 *Rendiciones* ves cuánto pedir. *Rendir* los cierra juntos y deja la lista lista para empezar de
-nuevo. Marcar o rendir no cambia tus saldos. No es lo mismo que conciliar, que compara una cuenta con
+nuevo. Cada una se puede abrir y exportar a PDF para enviarla. Marcar o rendir no cambia tus saldos. No es lo mismo que conciliar, que compara una cuenta con
 el banco.
 
 **Movimientos** muestra un mes a la vez, con sus totales de ingresos, gastos y balance. El

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from sigma.db import accounts, movements, preferences, reconciliations, schema, transfers
+from sigma.db import accounts, claims, movements, preferences, reconciliations, schema, transfers
 from sigma.db.connection import transaction
 from sigma.db.schema import (
     SCHEMA_VERSION,
@@ -134,7 +134,7 @@ def test_migration_moves_every_table(legacy_db: Path, tmp_path: Path):
         "accounts": 4,
         "movements": 4,
         "transfers": 1,
-        "reconciliations": 1,
+        "claims": 1,
     }
     assert is_sigma_database(target)
 
@@ -192,13 +192,13 @@ def test_migration_hides_the_reserved_deleted_account(legacy_db: Path, tmp_path:
     assert orphan and orphan[0]["account_id"] == "deleted"
 
 
-def test_migration_carries_render_history_into_reconciliations(legacy_db: Path, tmp_path: Path):
+def test_migration_carries_render_history_into_claims(legacy_db: Path, tmp_path: Path):
     target = tmp_path / "nueva.db"
     migrate_legacy_database(legacy_db, target)
 
-    history = reconciliations.list_reconciliations(target)
+    history = claims.list_claims(target)
     assert len(history) == 1
-    assert history[0]["net_amount"] == -45_000
+    assert (history[0]["total"], history[0]["movement_count"]) == (45_000, 0)
     assert history[0]["date"] == "2026-01-11"
 
 
@@ -474,7 +474,7 @@ def seed_v4_rows(path: Path) -> None:
 def test_a_new_file_starts_in_the_current_version_with_starting_categories(db: Path):
     from sigma.db import categories
 
-    assert schema.schema_version(db) == SCHEMA_VERSION == 9
+    assert schema.schema_version(db) == SCHEMA_VERSION == 10
     names = [c["name"] for c in categories.list_categories(db)]
     assert "Supermercado" in names and "Sueldo" in names
 
@@ -708,26 +708,54 @@ def test_upgrading_a_v6_file_adds_the_reconciliation_columns(tmp_path: Path):
     assert "idx_reconciliations_account" in indexes
 
 
-def test_upgrading_a_v6_file_keeps_the_1x_reconciliations_intact(tmp_path: Path):
+def test_the_1x_global_reconciliations_become_claims(tmp_path: Path):
     path = tmp_path / "v6.db"
     make_version_6_database(path)
     seed_v6_history(path)
 
     schema.upgrade_database(path)
 
-    by_id = {r["id"]: r for r in reconciliations.list_reconciliations(path)}
+    by_id = {c["id"]: c for c in claims.list_claims(path)}
     assert set(by_id) == {"r1", "r0"}
-    assert (by_id["r1"]["net_amount"], by_id["r1"]["movement_count"]) == (-10_000, 1)
+    assert (by_id["r1"]["total"], by_id["r1"]["movement_count"]) == (10_000, 1)
+    assert (by_id["r0"]["total"], by_id["r0"]["movement_count"]) == (-5_000, 0)
     assert by_id["r1"]["date"] == "2026-11-30"
-    for old in by_id.values():
-        assert old["account_id"] is None
-        assert old["statement_balance"] is None
-        assert old["calculated_balance"] is None
-        assert old["difference"] is None
-        assert old["notes"] == ""
-    closed = reconciliations.reconciliation_movements(path, "r1")
-    assert [row["description"] for row in closed] == ["Arriendo"]
+    assert reconciliations.list_reconciliations(path) == []
+    (row,) = claims.claim_movements(path, "r1")
+    assert (row["description"], row["reconciliation_id"], row["review_status"]) == (
+        "Arriendo", None, "confirmed",
+    )
     assert accounts.get_account(path, "wallet")["balance"] == 90_000
+    with transaction(path) as conn:
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_moving_to_claims_spares_account_closes_and_newer_marks(db: Path):
+    accounts.create_account(db, "wallet", "Efectivo", "debit", balance=100_000)
+    sealed = movements.create_movement(db, "expense", 1_000, "Sellado", "wallet", "2026-12-01")
+    close = reconciliations.run_reconciliation(db, "wallet", 99_000, "2026-12-02")
+    old = movements.create_movement(db, "expense", 2_000, "Viejo", "wallet", "2026-12-03")
+    again = movements.create_movement(
+        db, "expense", 3_000, "De nuevo", "wallet", "2026-12-03", to_claim=True
+    )
+    with transaction(db) as conn:
+        conn.execute(
+            "INSERT INTO reconciliations (id, net_amount, movement_count, date, created_at)"
+            " VALUES ('old', -5000, 2, '2026-12-04', 'ts')"
+        )
+        conn.execute(
+            "UPDATE movements SET reconciliation_id = 'old' WHERE id IN (?, ?)",
+            (old["id"], again["id"]),
+        )
+        conn.execute("UPDATE meta SET value = '9' WHERE key = 'schema_version'")
+
+    schema.upgrade_database(db)
+
+    assert [r["id"] for r in reconciliations.list_reconciliations(db)] == [close["id"]]
+    assert movements.get_movement(db, sealed["id"])["reconciliation_id"] == close["id"]
+    assert movements.get_movement(db, old["id"])["claim_id"] == "old"
+    marked = movements.get_movement(db, again["id"])
+    assert (marked["to_claim"], marked["claim_id"], marked["reconciliation_id"]) == (1, None, None)
 
 
 def test_a_v6_file_can_run_an_account_reconciliation_after_upgrading(tmp_path: Path):
@@ -739,7 +767,8 @@ def test_a_v6_file_can_run_an_account_reconciliation_after_upgrading(tmp_path: P
     result = reconciliations.run_reconciliation(path, "wallet", 90_000, "2026-12-01")
 
     assert result["difference"] == 0
-    assert len(reconciliations.list_reconciliations(path)) == 3
+    assert len(reconciliations.list_reconciliations(path)) == 1
+    assert result["movement_count"] == 1  # what 1.x closed can be reconciled now
     assert reconciliations.last_reconciled(path) == {"wallet": "2026-12-01"}
 
 

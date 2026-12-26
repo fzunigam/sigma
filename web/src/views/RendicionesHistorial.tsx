@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { ChevronRight, RotateCcw } from 'lucide-react';
+import { ChevronRight, FileDown, RotateCcw } from 'lucide-react';
 import { ActivityRow } from '../components/ActivityRow';
 import { Button } from '../components/Button';
 import { Card, SectionHeader } from '../components/Card';
 import { EmptyState } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { Money } from '../components/Money';
+import { api } from '../lib/api';
+import * as bridge from '../lib/bridge';
 import { shortDate } from '../lib/format';
 import { useClaimMovements, useClaims } from '../lib/queries';
 import type { Claim } from '../lib/types';
+import type { Notify } from './CuentaModales';
 
 /** An advance larger than the spending leaves money to give back, not to ask for. */
 export function totalLabel(total: number): string {
@@ -16,10 +19,19 @@ export function totalLabel(total: number): string {
 }
 
 const title = (claim: Claim) => claim.name || `Rendición del ${shortDate(claim.date)}`;
-const count = (amount: number) => `${amount} ${amount === 1 ? 'movimiento' : 'movimientos'}`;
+const subtitle = ({ date, movement_count: amount }: Claim) =>
+  `${shortDate(date)} · ${
+    amount === 0 ? 'solo el total' : `${amount} ${amount === 1 ? 'movimiento' : 'movimientos'}`
+  }`;
 
 /** The claims so far, newest first. Each one opens to show what it took. */
-export function RendicionesHistorial({ onUndo }: { onUndo: (id: string) => Promise<void> }) {
+export function RendicionesHistorial({
+  onUndo,
+  notify,
+}: {
+  onUndo: (id: string) => Promise<void>;
+  notify: Notify;
+}) {
   const claims = useClaims();
   const [open, setOpen] = useState<Claim | null>(null);
   const items = claims.data ?? [];
@@ -43,7 +55,7 @@ export function RendicionesHistorial({ onUndo }: { onUndo: (id: string) => Promi
                   <span className="min-w-0 flex-1">
                     <span className="block text-body font-medium truncate">{title(claim)}</span>
                     <span className="block text-label text-text-subtle">
-                      {shortDate(claim.date)} · {count(claim.movement_count)}
+                      {subtitle(claim)}
                     </span>
                   </span>
                   <Money amount={claim.total} className="text-body font-medium" />
@@ -58,6 +70,7 @@ export function RendicionesHistorial({ onUndo }: { onUndo: (id: string) => Promi
       {open && (
         <Detalle
           claim={open}
+          notify={notify}
           onClose={() => setOpen(null)}
           onUndo={() => {
             setOpen(null);
@@ -71,28 +84,51 @@ export function RendicionesHistorial({ onUndo }: { onUndo: (id: string) => Promi
 
 function Detalle({
   claim,
+  notify,
   onClose,
   onUndo,
 }: {
   claim: Claim;
+  notify: Notify;
   onClose: () => void;
   onUndo: () => void;
 }) {
   const movements = useClaimMovements(claim.id);
   const rows = movements.data ?? [];
 
+  async function exportPdf() {
+    try {
+      const saved = await bridge.exportClaim(claim.id);
+      if (!saved.available) {
+        // `npm run dev`: no native dialog, so let the browser download it.
+        window.location.assign(api.claimPdfUrl(claim.id));
+      } else if (saved.error) {
+        notify.error(saved.error);
+      } else if (saved.path) {
+        notify.success(`Guardado en ${saved.path.split(/[\\/]/).slice(-2).join('/')}.`);
+      }
+    } catch {
+      notify.error('No se pudo guardar el archivo.');
+    }
+  }
+
   return (
     <Modal
       width="lg"
       title={title(claim)}
-      hint={`${shortDate(claim.date)} · ${count(claim.movement_count)}`}
+      hint={subtitle(claim)}
       onClose={onClose}
       footer={
         <>
-          <Button variant="ghost" icon={<RotateCcw size={13} />} onClick={onUndo}>
-            Deshacer rendición
-          </Button>
+          {claim.movement_count > 0 && (
+            <Button variant="ghost" icon={<RotateCcw size={13} />} onClick={onUndo}>
+              Deshacer rendición
+            </Button>
+          )}
           <Button onClick={onClose}>Cerrar</Button>
+          <Button variant="primary" icon={<FileDown size={14} />} onClick={exportPdf}>
+            Exportar PDF
+          </Button>
         </>
       }
     >
@@ -100,6 +136,11 @@ function Detalle({
         <span className="text-label text-text-subtle">{totalLabel(claim.total)}</span>
         <Money amount={Math.abs(claim.total)} className="text-body font-semibold" />
       </div>
+      {claim.movement_count === 0 && (
+        <p className="text-xs text-text-subtle mt-3">
+          Viene de una versión de Sigma que no guardaba qué movimientos incluía.
+        </p>
+      )}
       <ul className="@container divide-y divide-line max-h-[320px] overflow-y-auto -mx-2 mt-3">
         {rows.map((row) => (
           <ActivityRow key={row.id} item={row} showDate claimList onOpen={() => undefined} />

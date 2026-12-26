@@ -9,7 +9,8 @@
 # The excludes below matter. PyInstaller walks whatever is importable in the
 # active environment, and without them a development machine drags numpy,
 # IPython, Jupyter and matplotlib into the bundle — hundreds of megabytes the
-# app never touches.
+# app never touches. `unittest` must stay in: fpdf2 (the claim PDF) imports it,
+# and the packaged app does not even start without it.
 
 import sys
 from pathlib import Path
@@ -48,7 +49,6 @@ EXCLUDES = [
     "pip",
     "tkinter",
     "test",
-    "unittest",
 ]
 
 datas = [(str(STATIC), "sigma/web/static")]

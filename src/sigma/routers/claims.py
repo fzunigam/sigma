@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from sigma import database
 from sigma.db import claims
 from sigma.routers.common import DATE_PATTERN, NO_CONTENT
+from sigma.services import claim_pdf
 
 router = APIRouter()
 
@@ -32,6 +34,16 @@ def create_claim(payload: ClaimCreate) -> dict[str, Any]:
 @router.get("/api/claims/{claim_id}/movements")
 def claim_movements(claim_id: str) -> list[dict[str, Any]]:
     return claims.claim_movements(database.require_current(), claim_id)
+
+
+@router.get("/api/claims/{claim_id}/pdf")
+def export_pdf(claim_id: str) -> Response:
+    filename, content = claim_pdf.build_claim_pdf(database.require_current(), claim_id)
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.delete("/api/claims/{claim_id}", **NO_CONTENT)

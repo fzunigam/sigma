@@ -126,25 +126,22 @@ export interface ActivityCounts {
   uncategorized: number;
 }
 
-/**
- * A close. The ones written by Sigma 1.x were global: no account and no
- * balances (those fields are `null`); the new ones close a single account.
- */
+/** The close of one account against its bank balance. */
 export interface Reconciliation {
   id: string;
   net_amount: number;
   movement_count: number;
   date: string;
   created_at: string;
-  account_id: string | null;
-  account_name: string | null;
-  account_kind: AccountKind | null;
+  account_id: string;
+  account_name: string;
+  account_kind: AccountKind;
   /** What the bank said. For a card, the used credit line (what is owed). */
-  statement_balance: number | null;
+  statement_balance: number;
   /** What Sigma calculated for that day, before any adjustment. */
-  calculated_balance: number | null;
+  calculated_balance: number;
   /** `statement_balance - calculated_balance`. */
-  difference: number | null;
+  difference: number;
   notes: string;
   /** An adjustment movement was booked to absorb the difference. */
   adjusted: boolean;

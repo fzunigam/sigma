@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 
+import pdfplumber
 import pytest
 from fastapi.testclient import TestClient
 
 from sigma.api import app
 from sigma.db import accounts, claims, movements, reconciliations, rules, transfers
+from sigma.db.connection import transaction
 from sigma.db.errors import NotFound, ValidationError
-from sigma.services import rules_engine, transfer_matcher
+from sigma.services import claim_pdf, rules_engine, transfer_matcher
 
 
 def _add(db: Path, kind="expense", amount=10_000, description="Taxi", **extra) -> dict:
@@ -148,8 +151,79 @@ def test_the_whole_flow_over_the_api(tmp_path: Path, monkeypatch):
     assert [c["id"] for c in api.get("/api/claims").json()] == [claim_id]
     assert len(api.get(f"/api/claims/{claim_id}/movements").json()) == 2
 
+    exported = api.get(f"/api/claims/{claim_id}/pdf")
+    assert exported.headers["content-type"] == "application/pdf"
+    assert "rendicion-diciembre-" in exported.headers["content-disposition"]
+
     empty = api.post("/api/claims", json={})
     assert empty.status_code == 400 and "por rendir" in empty.json()["detail"]
     assert api.delete(f"/api/claims/{claim_id}").status_code == 204
     assert api.get("/api/summary").json()["to_claim"] == 2
     assert api.get(f"/api/claims/{claim_id}/movements").status_code == 404
+
+
+# --- PDF -----------------------------------------------------------------------
+
+
+def _pages(content: bytes) -> list[str]:
+    with pdfplumber.open(BytesIO(content)) as pdf:
+        return [page.extract_text() for page in pdf.pages]
+
+
+def test_the_pdf_has_the_detail_and_the_total_but_nothing_private(db: Path, wallet: dict):
+    _add(db, amount=30_000, description="Almuerzo «Ñuñoa» 🍜", notes="secreto", to_claim=True)
+    _add(db, "income", 12_000, "Anticipo", date="2026-12-01", to_claim=True)
+    claim = claims.create_claim(db, "Viaje / Ñuble", "2026-12-20")
+
+    filename, content = claim_pdf.build_claim_pdf(db, claim["id"])
+
+    assert filename == "rendicion-viaje-nuble-2026-12-20.pdf"
+    (text,) = _pages(content)
+    for expected in ("Viaje / Ñuble", "20/12/2026", "Almuerzo «Ñuñoa»", "$30.000", "-$12.000",
+                     "Total a devolver $18.000"):
+        assert expected in text
+    assert text.index("Anticipo") < text.index("Almuerzo")  # oldest first
+    assert "secreto" not in text and "Efectivo" not in text
+
+
+def test_a_long_pdf_repeats_its_header_and_keeps_every_row(db: Path, wallet: dict):
+    for number in range(60):
+        _add(db, amount=100, description=f"Gasto {number:02d} " + "detalle " * 12, to_claim=True)
+    claim = claims.create_claim(db)
+
+    pages = _pages(claim_pdf.build_claim_pdf(db, claim["id"])[1])
+
+    assert len(pages) > 1
+    assert all("Descripción" in page for page in pages if "Gasto" in page)
+    assert sum(page.count("Gasto ") for page in pages) == 60
+    assert "$6.000" in pages[-1]
+
+
+@pytest.mark.parametrize("change", ["edit", "delete"])
+def test_a_claim_that_no_longer_adds_up_is_not_exported(db: Path, wallet: dict, change: str):
+    row = _add(db, to_claim=True)
+    _add(db, to_claim=True)
+    claim = claims.create_claim(db)
+    if change == "edit":
+        movements.update_movement(db, row["id"], amount=1)
+    else:
+        movements.delete_movement(db, row["id"])
+
+    with pytest.raises(ValidationError, match="ya no suman"):
+        claim_pdf.build_claim_pdf(db, claim["id"])
+
+
+def test_a_claim_with_only_a_total_exports_but_cannot_be_undone(db: Path):
+    with transaction(db) as conn:
+        conn.execute(
+            "INSERT INTO claims (id, total, movement_count, date, created_at)"
+            " VALUES ('old', 45000, 0, '2026-01-11', 'ts')"
+        )
+
+    filename, content = claim_pdf.build_claim_pdf(db, "old")
+
+    assert filename == "rendicion-2026-01-11.pdf"
+    assert "$45.000" in _pages(content)[0] and "Sin detalle" in _pages(content)[0]
+    with pytest.raises(ValidationError, match="solo guarda el total"):
+        claims.undo_claim(db, "old")
+    assert len(claims.list_claims(db)) == 1

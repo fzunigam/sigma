@@ -4,6 +4,7 @@ export interface Claim {
   name: string;
   /** Spending minus income: what to ask for. Negative when an advance was larger than the spending. */
   total: number;
+  /** 0 for the ones that predate Sigma 1.0, which only recorded a total. */
   movement_count: number;
   date: string;
   created_at: string;

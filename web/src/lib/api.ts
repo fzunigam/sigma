@@ -163,6 +163,8 @@ export const api = {
   claims: () => request<Claim[]>('/api/claims'),
   createClaim: (name: string) => post<Claim>('/api/claims', { name }),
   claimMovements: (id: string) => request<Activity[]>(`/api/claims/${id}/movements`),
+  /** The PDF download address, for when there is no native save dialog (`npm run dev`). */
+  claimPdfUrl: (id: string) => `/api/claims/${id}/pdf`,
   undoClaim: (id: string) => remove(`/api/claims/${id}`),
 
   // Reports

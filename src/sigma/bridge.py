@@ -67,8 +67,6 @@ class Bridge:
         database. Answers ``{"path": None}`` if the dialog is cancelled and an
         ``error`` in Spanish if the request itself was wrong.
         """
-        import webview
-
         from sigma import database
         from sigma.db.errors import SigmaError
         from sigma.services import reports
@@ -83,19 +81,24 @@ class Bridge:
         except (ValueError, SigmaError) as exc:
             return {"path": None, "error": str(exc)}
 
-        chosen = self._window.create_file_dialog(
-            webview.SAVE_DIALOG,
-            directory=str(Path.home() / "Downloads"),
-            save_filename=reports.export_filename(first, last),
-            file_types=("Archivo CSV (*.csv)",),
-        )
-        if not chosen:
+        return self._save(content, reports.export_filename(first, last), "Archivo CSV (*.csv)")
+
+    def export_claim(self, claim_id: str) -> dict[str, str | None]:
+        """Ask where to save a claim as a PDF, and write it there.
+
+        Answers like :meth:`export_movements`.
+        """
+        from sigma import database
+        from sigma.db.errors import SigmaError
+        from sigma.services import claim_pdf
+
+        if self._window is None:
             return {"path": None}
-        target = Path(chosen[0] if isinstance(chosen, (list, tuple)) else chosen)
-        if target.suffix.lower() != ".csv":
-            target = target.with_name(target.name + ".csv")
-        target.write_bytes(content)
-        return {"path": str(target)}
+        try:
+            filename, content = claim_pdf.build_claim_pdf(database.require_current(), claim_id)
+        except SigmaError as exc:
+            return {"path": None, "error": str(exc)}
+        return self._save(content, filename, "Documento PDF (*.pdf)")
 
     def open_releases(self) -> dict[str, bool]:
         """Open the downloads page in the default browser.
@@ -153,6 +156,25 @@ class Bridge:
         return {"ok": True}
 
     # -- Internals ----------------------------------------------------------
+
+    def _save(self, content: bytes, filename: str, file_type: str) -> dict[str, str | None]:
+        """Ask where to save ``content`` and write it, keeping the file's extension."""
+        import webview
+
+        chosen = self._window.create_file_dialog(
+            webview.SAVE_DIALOG,
+            directory=str(Path.home() / "Downloads"),
+            save_filename=filename,
+            file_types=(file_type,),
+        )
+        if not chosen:
+            return {"path": None}
+        target = Path(chosen[0] if isinstance(chosen, (list, tuple)) else chosen)
+        suffix = Path(filename).suffix
+        if target.suffix.lower() != suffix:
+            target = target.with_name(target.name + suffix)
+        target.write_bytes(content)
+        return {"path": str(target)}
 
     def _dialog(self, dialog_type: int, **kwargs: Any) -> str | None:
         if self._window is None:

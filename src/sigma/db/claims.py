@@ -87,7 +87,11 @@ def claim_movements(db_path: Path, claim_id: str) -> list[dict[str, Any]]:
 
 def undo_claim(db_path: Path, claim_id: str) -> None:
     """Drop a claim and put its movements back in the "por rendir" list."""
-    get_claim(db_path, claim_id)
+    if get_claim(db_path, claim_id)["movement_count"] == 0:
+        raise ValidationError(
+            "Esta rendición solo guarda el total, sin movimientos que devolver a la lista. "
+            "Deshacerla la borraría."
+        )
     with transaction(db_path) as conn:
         conn.execute("UPDATE claims SET deleted_at = ? WHERE id = ?", (now(), claim_id))
         conn.execute(

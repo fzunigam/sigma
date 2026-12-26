@@ -167,7 +167,7 @@ export function Rendiciones({ categories, notify, onEdit, onGoToMovements }: Pro
           </Card>
         </div>
 
-        <RendicionesHistorial onUndo={undo} />
+        <RendicionesHistorial onUndo={undo} notify={notify} />
       </Page>
     </div>
   );

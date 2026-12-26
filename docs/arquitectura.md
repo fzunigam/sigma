@@ -89,7 +89,7 @@ Las tablas principales y un diccionario de configuración. El detalle está en
 - **recurring_marks** — lo que la persona confirmó o descartó entre los cobros recurrentes
   detectados. Es lo único que se guarda; la detección se calcula al pedirla.
 - **reconciliations** — el cierre de una cuenta contra el saldo del banco, con el vínculo a los
-  movimientos que selló (y, en las de 1.x, un lote global sin saldos).
+  movimientos que selló.
 - **claims** — rendiciones: los movimientos marcados «por rendir» que se cerraron juntos para pedir
   su devolución. Independientes de revisar y de conciliar.
 - **meta** — versión del esquema y cuentas por defecto.
