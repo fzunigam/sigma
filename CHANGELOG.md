@@ -5,6 +5,8 @@ Cambios que se notan al usar Sigma. Formato:
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
 ### Added
 - **Me deben** (`⌘9`). Un lugar para anotar quién te debe plata, cuánto y por qué. Junta lo de cada
   persona con su total, muestra cuánto te deben entre todos y, cuando te pagan, lo marcas con *Ya me
