@@ -36,7 +36,7 @@ del ícono de la app. No uses grises puros ni otro tono para fondos, bordes o te
 | `--surface` / `--surface-hover` | Tarjetas, panel de la lista y su estado al pasar el cursor |
 | `--surface-raised` | El inspector: la capa más cercana |
 | `--field` / `--field-line` | Campos de formulario: siempre enmarcados, un poco más hundidos que su panel |
-| `--cat-*` | Siete tonos de categoría (grafito, azul, celeste, índigo, violeta, magenta, arena); nunca verde, rojo ni ámbar |
+| `--cat-*` | Doce tonos de categoría (grafito, azul, celeste, turquesa, índigo, violeta, magenta, rosado, naranjo, amarillo, café, arena); nunca verde ni rojo |
 | `--line` / `--line-strong` | Bordes de un pelo, y su versión de énfasis |
 | `--text` / `--text-muted` / `--text-subtle` | Los tres niveles de texto, y son suficientes |
 | `--accent` / `--accent-soft` | La única acción destacada por pantalla |

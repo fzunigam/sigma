@@ -23,6 +23,8 @@ entradas, reorganizar (agrupar, archivar lo viejo).
 
 ## Patterns
 <!-- Patrones técnicos y de trabajo que se repiten -->
+- 2026-12-26 — **`fixed` dentro de una vista queda atrapado en su bloque:** la animación `stagger`
+  deja un `transform` que crea contexto de apilamiento. Los overlays van por portal a `body`.
 - 2026-10-26 — **Quitar una función ya publicada exige una migración, no un revert.** El archivo
   del usuario queda en el `schema_version` de la versión más nueva que lo abrió, y el código viejo
   lo rechaza ("versión más nueva"). Se sube `SCHEMA_VERSION` con un paso que deshace el anterior;
@@ -61,8 +63,8 @@ entradas, reorganizar (agrupar, archivar lo viejo).
 - 2026-12-17 — **Fase 0 (prototipo visual 2.0) aprobada:** variante B (superficies escalonadas
   barra lateral < lienzo < lista < inspector, paneles redondeados con sombra, pestañas segmentadas,
   campos enmarcados, acento en navegación activa) **con filas de 46 px y categoría como punto + texto**.
-  Saldos en texto neutro; verde/rojo solo en flujos/balances con signo; categorías en 7 tonos sin
-  verde, rojo ni ámbar. Prototipos HTML van en el scratchpad de sesión, no en el repo.
+  Saldos en texto neutro; verde/rojo solo en flujos/balances con signo; categorías sin verde ni rojo
+  (los 7 tonos iniciales pasaron a 12 el 2026-12-26). Prototipos HTML van en el scratchpad de sesión, no en el repo.
 - 2026-12-17 — **Privacidad del repo:** se mantiene el repo público con regla estricta de cero PII
   (sin archivos reales, datos personales ni menciones al autor). Al terminar Sigma 2.0 se evaluará
   migrar el código a repo privado + repo público de releases para conservar el auto-update.

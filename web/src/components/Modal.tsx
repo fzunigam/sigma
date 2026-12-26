@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 // Where the last click landed, so a dialog can grow out of the control that opened it.
@@ -70,47 +71,50 @@ export function Modal({ title, hint, onClose, children, footer, width = 'sm' }: 
     };
   }, []);
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-6
-        bg-black/50 backdrop-blur-[3px] animate-fade"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+  // Rendered on <body>: an ancestor with a transform (the views' entrance
+  // animation) would otherwise trap `fixed` inside the card that opened it.
+  return createPortal(
       <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`w-full ${WIDTHS[width]} bg-surface
-          border border-line-strong rounded-[var(--radius-card)]
-          shadow-[var(--shadow-float)] animate-pop`}
+        className="fixed inset-0 z-50 flex items-center justify-center p-6
+          bg-black/50 backdrop-blur-[3px] animate-fade"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
       >
-        <header className="flex items-start justify-between gap-4 p-6 pb-0">
-          <div>
-            <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-            {hint && <p className="text-xs text-text-subtle mt-1">{hint}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="text-text-subtle hover:text-text transition-colors -mt-1 -mr-1 p-1"
-          >
-            <X size={15} />
-          </button>
-        </header>
+        <div
+          ref={panel}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          className={`w-full ${WIDTHS[width]} bg-surface
+            border border-line-strong rounded-[var(--radius-card)]
+            shadow-[var(--shadow-float)] animate-pop`}
+        >
+          <header className="flex items-start justify-between gap-4 p-6 pb-0">
+            <div>
+              <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+              {hint && <p className="text-xs text-text-subtle mt-1">{hint}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar"
+              className="text-text-subtle hover:text-text transition-colors -mt-1 -mr-1 p-1"
+            >
+              <X size={15} />
+            </button>
+          </header>
 
-        <div className="p-6">{children}</div>
+          <div className="p-6">{children}</div>
 
-        {footer && (
-          <footer className="flex justify-end gap-2 px-6 py-4 border-t border-line">
-            {footer}
-          </footer>
-        )}
-      </div>
-    </div>
+          {footer && (
+            <footer className="flex justify-end gap-2 px-6 py-4 border-t border-line">
+              {footer}
+            </footer>
+          )}
+        </div>
+      </div>,
+    document.body,
   );
 }
 

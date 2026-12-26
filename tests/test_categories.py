@@ -126,3 +126,10 @@ def test_defaults_never_use_colours_with_meaning(db: Path):
     used = {c["color"] for c in categories.list_categories(db)}
     assert used <= set(categories.COLORS)
     assert not used & {"green", "red", "amber", "positive", "negative"}
+
+
+def test_every_palette_tone_is_accepted_and_painted_in_both_themes(empty: Path):
+    styles = (Path(__file__).parents[1] / "web/src/styles.css").read_text(encoding="utf-8")
+    for color in categories.COLORS:
+        assert categories.create_category(empty, color, color=color)["color"] == color
+        assert styles.count(f"--cat-{color}:") == 2

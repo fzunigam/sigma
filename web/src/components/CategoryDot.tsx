@@ -4,9 +4,14 @@ export const CATEGORY_COLORS: CategoryColor[] = [
   'slate',
   'blue',
   'sky',
+  'teal',
   'indigo',
   'violet',
   'fuchsia',
+  'pink',
+  'orange',
+  'yellow',
+  'brown',
   'stone',
 ];
 
@@ -14,9 +19,14 @@ export const COLOR_NAMES: Record<CategoryColor, string> = {
   slate: 'Grafito',
   blue: 'Azul',
   sky: 'Celeste',
+  teal: 'Turquesa',
   indigo: 'Índigo',
   violet: 'Violeta',
   fuchsia: 'Magenta',
+  pink: 'Rosado',
+  orange: 'Naranjo',
+  yellow: 'Amarillo',
+  brown: 'Café',
   stone: 'Arena',
 };
 
